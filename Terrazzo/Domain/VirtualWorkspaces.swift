@@ -126,6 +126,9 @@ struct VirtualWorkspaces: Equatable {
 struct WorkingWorkspace: Equatable {
     private var key: WorkspaceKey?
     private var app: String?
+    /// Windows already placed this session. Window numbers are never reused, so one of these that drops
+    /// out of a scan and comes back, like a window of a busy app, is not new.
+    private var seen: Set<WindowID> = []
 
     /// Records the workspace of a focused window that is showing.
     mutating func focused(_ app: String, on key: WorkspaceKey) {
@@ -133,14 +136,19 @@ struct WorkingWorkspace: Equatable {
         self.app = app
     }
 
-    /// Where a window that just appeared belongs. A window of the app in use, or of the frontmost app,
+    mutating func saw(_ id: WindowID) {
+        seen.insert(id)
+    }
+
+    /// Where a window that just appeared belongs. A new window of the app in use, or of the frontmost app,
     /// like one the user just launched, joins the workspace in use, or the empty one the user went to,
     /// while it shows; any other window, like one an app opens in the background, stays where it landed.
     func destination(
-        ofNewWindowFrom app: String, frontmostApp: String?, landedOn landed: WorkspaceKey, emptyWorkspace: WorkspaceKey?,
-        showing: Set<WorkspaceKey>
+        ofWindow id: WindowID, from app: String, frontmostApp: String?, landedOn landed: WorkspaceKey,
+        emptyWorkspace: WorkspaceKey?, showing: Set<WorkspaceKey>
     ) -> WorkspaceKey {
-        guard app == self.app || app == frontmostApp, let target = emptyWorkspace ?? key, showing.contains(target)
+        guard !seen.contains(id), app == self.app || app == frontmostApp, let target = emptyWorkspace ?? key,
+            showing.contains(target)
         else { return landed }
         return target
     }

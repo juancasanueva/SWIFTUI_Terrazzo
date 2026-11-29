@@ -154,27 +154,27 @@ struct VirtualWorkspacesTests {
 
     @Test func aNewWindowOfTheAppInUseJoinsTheWorkspaceInUse() {
         let target = working("ghostty").destination(
-            ofNewWindowFrom: "ghostty", frontmostApp: nil, landedOn: otherDisplayKey, emptyWorkspace: nil,
+            ofWindow: 9, from: "ghostty", frontmostApp: nil, landedOn: otherDisplayKey, emptyWorkspace: nil,
             showing: [workingKey, otherDisplayKey])
         #expect(target == workingKey)
     }
 
     @Test func aNewWindowOfAnotherAppStaysWhereItLanded() {
         let target = working("ghostty").destination(
-            ofNewWindowFrom: "safari", frontmostApp: nil, landedOn: otherDisplayKey, emptyWorkspace: nil,
+            ofWindow: 9, from: "safari", frontmostApp: nil, landedOn: otherDisplayKey, emptyWorkspace: nil,
             showing: [workingKey, otherDisplayKey])
         #expect(target == otherDisplayKey)
     }
 
     @Test func aNewWindowStaysWhereItLandedWhenTheWorkspaceInUseIsNotShowing() {
         let target = working("ghostty").destination(
-            ofNewWindowFrom: "ghostty", frontmostApp: nil, landedOn: otherDisplayKey, emptyWorkspace: nil, showing: [otherDisplayKey])
+            ofWindow: 9, from: "ghostty", frontmostApp: nil, landedOn: otherDisplayKey, emptyWorkspace: nil, showing: [otherDisplayKey])
         #expect(target == otherDisplayKey)
     }
 
     @Test func aNewWindowStaysWhereItLandedBeforeAnyWindowWasFocused() {
         let target = WorkingWorkspace().destination(
-            ofNewWindowFrom: "ghostty", frontmostApp: nil, landedOn: otherDisplayKey, emptyWorkspace: nil,
+            ofWindow: 9, from: "ghostty", frontmostApp: nil, landedOn: otherDisplayKey, emptyWorkspace: nil,
             showing: [workingKey, otherDisplayKey])
         #expect(target == otherDisplayKey)
     }
@@ -182,14 +182,14 @@ struct VirtualWorkspacesTests {
     @Test func aNewWindowOfTheAppInUseJoinsTheEmptyWorkspaceTheUserWentTo() {
         let empty = WorkspaceKey(display: "B", space: 1, virtual: 4)
         let target = working("ghostty").destination(
-            ofNewWindowFrom: "ghostty", frontmostApp: nil, landedOn: otherDisplayKey, emptyWorkspace: empty,
+            ofWindow: 9, from: "ghostty", frontmostApp: nil, landedOn: otherDisplayKey, emptyWorkspace: empty,
             showing: [empty, otherDisplayKey])
         #expect(target == empty)
     }
 
     @Test func aNewWindowOfTheAppJustLaunchedJoinsTheWorkspaceInUse() {
         let target = working("ghostty").destination(
-            ofNewWindowFrom: "safari", frontmostApp: "safari", landedOn: otherDisplayKey, emptyWorkspace: nil,
+            ofWindow: 9, from: "safari", frontmostApp: "safari", landedOn: otherDisplayKey, emptyWorkspace: nil,
             showing: [workingKey, otherDisplayKey])
         #expect(target == workingKey)
     }
@@ -197,16 +197,53 @@ struct VirtualWorkspacesTests {
     @Test func aNewWindowOfTheAppJustLaunchedJoinsTheEmptyWorkspaceTheUserWentTo() {
         let empty = WorkspaceKey(display: "B", space: 1, virtual: 4)
         let target = WorkingWorkspace().destination(
-            ofNewWindowFrom: "safari", frontmostApp: "safari", landedOn: otherDisplayKey, emptyWorkspace: empty,
+            ofWindow: 9, from: "safari", frontmostApp: "safari", landedOn: otherDisplayKey, emptyWorkspace: empty,
             showing: [empty, otherDisplayKey])
         #expect(target == empty)
     }
 
     @Test func aNewWindowOfABackgroundAppStaysWhereItLanded() {
         let target = working("ghostty").destination(
-            ofNewWindowFrom: "safari", frontmostApp: "ghostty", landedOn: otherDisplayKey, emptyWorkspace: nil,
+            ofWindow: 9, from: "safari", frontmostApp: "ghostty", landedOn: otherDisplayKey, emptyWorkspace: nil,
             showing: [workingKey, otherDisplayKey])
         #expect(target == otherDisplayKey)
+    }
+
+    @Test func aWindowSeenBeforeStaysWhereItLandedWhenItComesBack() {
+        var working = working("ghostty")
+        working.saw(9)
+        let target = working.destination(
+            ofWindow: 9, from: "ghostty", frontmostApp: nil, landedOn: otherDisplayKey, emptyWorkspace: nil,
+            showing: [workingKey, otherDisplayKey])
+        #expect(target == otherDisplayKey)
+    }
+
+    @Test func aWindowOfTheFrontmostAppSeenBeforeStaysWhereItLandedWhenItComesBack() {
+        var working = working("safari")
+        working.saw(9)
+        let target = working.destination(
+            ofWindow: 9, from: "ghostty", frontmostApp: "ghostty", landedOn: otherDisplayKey, emptyWorkspace: nil,
+            showing: [workingKey, otherDisplayKey])
+        #expect(target == otherDisplayKey)
+    }
+
+    @Test func aWindowSeenBeforeStaysWhereItLandedWhenTheUserWentToAnEmptyWorkspace() {
+        let empty = WorkspaceKey(display: "B", space: 1, virtual: 4)
+        var working = working("ghostty")
+        working.saw(9)
+        let target = working.destination(
+            ofWindow: 9, from: "ghostty", frontmostApp: nil, landedOn: otherDisplayKey, emptyWorkspace: empty,
+            showing: [empty, otherDisplayKey])
+        #expect(target == otherDisplayKey)
+    }
+
+    @Test func anotherWindowSeenDoesNotStopANewOneJoiningTheWorkspaceInUse() {
+        var working = working("ghostty")
+        working.saw(8)
+        let target = working.destination(
+            ofWindow: 9, from: "ghostty", frontmostApp: nil, landedOn: otherDisplayKey, emptyWorkspace: nil,
+            showing: [workingKey, otherDisplayKey])
+        #expect(target == workingKey)
     }
 
     // MARK: Pinned workspaces

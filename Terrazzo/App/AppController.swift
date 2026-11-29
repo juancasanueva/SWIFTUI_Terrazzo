@@ -528,8 +528,10 @@ final class AppController {
             // Never seen before: a window restored from the Dock keeps its app and returns where it was.
             if state.apps[record.id] == nil, !state.userFloats.contains(record.id) {
                 key = working.destination(
-                    ofNewWindowFrom: record.bundleID, frontmostApp: frontmostApp, landedOn: key, emptyWorkspace: emptyWorkspace, showing: showing)
+                    ofWindow: record.id, from: record.bundleID, frontmostApp: frontmostApp, landedOn: key,
+                    emptyWorkspace: emptyWorkspace, showing: showing)
             }
+            working.saw(record.id)
             windows.append(ObservedWindow(id: record.id, app: record.bundleID, key: key, frame: record.frame))
         }
         // Order is opening order: window numbers grow as windows are created.
