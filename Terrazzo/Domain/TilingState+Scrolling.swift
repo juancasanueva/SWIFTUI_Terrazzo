@@ -13,6 +13,19 @@ extension TilingState {
         return []
     }
 
+    /// The swap arrows. In the scrolling layout, left and right move the window's whole column; at the end of
+    /// the strip, and for up and down, they swap or move to the next screen as everywhere else.
+    @discardableResult
+    mutating func swapOrMoveColumn(_ id: WindowID, direction: Direction, context: TilingContext) -> [Notice] {
+        if direction == .left || direction == .right,
+            let (_, _, columns, column) = scrollingColumn(of: id, context: context),
+            columns.indices.contains(column + (direction == .left ? -1 : 1)) {
+            moveColumn(of: id, direction: direction, context: context)
+            return []
+        }
+        return moveOrSwap(id, direction: direction, context: context)
+    }
+
     /// Moves a window that has a column to itself into the neighboring column, at the bottom. A window that
     /// shares its column moves out into a column of its own on that side instead.
     mutating func consumeOrExpel(_ id: WindowID, direction: Direction, context: TilingContext) {

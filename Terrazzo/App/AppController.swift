@@ -1079,10 +1079,10 @@ final class AppController {
         // Everything else acts on a tiled window only.
         guard let id = shownFocusedWindow() else { return }
         switch action {
-        case .swapLeft: show(state.moveOrSwap(id, direction: .left, context: context))
-        case .swapRight: show(state.moveOrSwap(id, direction: .right, context: context))
-        case .swapUp: show(state.moveOrSwap(id, direction: .up, context: context))
-        case .swapDown: show(state.moveOrSwap(id, direction: .down, context: context))
+        case .swapLeft: show(state.swapOrMoveColumn(id, direction: .left, context: context))
+        case .swapRight: show(state.swapOrMoveColumn(id, direction: .right, context: context))
+        case .swapUp: show(state.swapOrMoveColumn(id, direction: .up, context: context))
+        case .swapDown: show(state.swapOrMoveColumn(id, direction: .down, context: context))
         case .makePrimary: state.makePrimary(id, context: context)
         case .nextWindow, .previousWindow:
             if let next = state.adjacentWindow(to: id, forward: action == .nextWindow) { ax.focus(next) }

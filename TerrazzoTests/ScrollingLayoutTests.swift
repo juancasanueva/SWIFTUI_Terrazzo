@@ -297,8 +297,9 @@ struct ScrollingLayoutTests {
         // Moving into a column rides on the resize arrows instead; these are left for anyone to assign.
         #expect(map.combo(for: .consumeOrExpelLeft) == nil)
         #expect(map.combo(for: .consumeOrExpelRight) == nil)
-        #expect(map.combo(for: .moveColumnLeft) == KeyCombo(key: .comma, modifiers: [.control, .option]))
-        #expect(map.combo(for: .moveColumnRight) == KeyCombo(key: .period, modifiers: [.control, .option]))
+        // Moving a column rides on the swap arrows instead.
+        #expect(map.combo(for: .moveColumnLeft) == nil)
+        #expect(map.combo(for: .moveColumnRight) == nil)
         #expect(map.combo(for: .cycleColumnWidth) == KeyCombo(key: .w, modifiers: [.control, .option]))
         #expect(map.combo(for: .fullWidthColumn) == KeyCombo(key: .m, modifiers: [.control, .option]))
     }
@@ -355,6 +356,58 @@ struct ScrollingLayoutTests {
         var moved = state
         moved.resizeOrMoveAcrossColumns(1, direction: .right, context: grid)
         #expect(moved.workspaces[left]?.overrides != state.workspaces[left]?.overrides)
+    }
+
+    // MARK: Swap arrows
+
+    @Test func swapArrowsMoveWholeColumnsWhileScrolling() {
+        var state = filled([1, 2, 3])
+        state.consumeOrExpel(2, direction: .left, context: context())
+        state.swapOrMoveColumn(1, direction: .right, context: context())
+        #expect(columns(state) == [[3], [1, 2]])
+        state.swapOrMoveColumn(3, direction: .right, context: context())
+        #expect(columns(state) == [[1, 2], [3]])
+    }
+
+    @Test func upAndDownSwapArrowsStillSwapWithinAColumn() {
+        var state = filled([1, 2, 3])
+        state.consumeOrExpel(2, direction: .left, context: context())
+        var expected = state
+        expected.moveOrSwap(2, direction: .up, context: context())
+        state.swapOrMoveColumn(2, direction: .up, context: context())
+        #expect(state == expected)
+        #expect(columns(state) == [[2, 1], [3]])
+    }
+
+    @Test func swapArrowsAtTheEndOfTheStripGoToTheNextScreen() {
+        let ctx = context(oneScreen: false)
+        var state = filled([1, 2, 3], context: ctx)
+        var expected = state
+        let notices = state.swapOrMoveColumn(3, direction: .right, context: ctx)
+        #expect(notices == expected.moveOrSwap(3, direction: .right, context: ctx))
+        #expect(state == expected)
+        #expect(state.key(of: 3) == right)
+    }
+
+    @Test func swapArrowsStillSwapInOtherLayouts() {
+        var policy = TilingPolicy(gap: 0)
+        policy.count = 3
+        let grid = TilingContext(
+            screens: [ScreenGeometry(key: left, area: leftArea), ScreenGeometry(key: right, area: rightArea)],
+            policy: policy, minimumSize: { _ in .zero })
+        var state = TilingState()
+        for count in 1...3 {
+            _ = state.reconcile(snapshot(Array([WindowID(1), 2, 3][0..<count])), context: grid)
+        }
+        for id in [WindowID(1), 2, 3] {
+            for direction in [Direction.left, .right, .up, .down] {
+                var swapped = state
+                var expected = state
+                let notices = swapped.swapOrMoveColumn(id, direction: direction, context: grid)
+                #expect(notices == expected.moveOrSwap(id, direction: direction, context: grid))
+                #expect(swapped == expected)
+            }
+        }
     }
 
     // MARK: Parking
@@ -501,7 +554,9 @@ struct ScrollingLayoutTests {
         let map = ShortcutMap()
         #expect(map.active(scrollingShown: true) == map.active)
         // Moving into a column has no keys of its own: the resize arrows do it.
-        let withKeys = columnActions.subtracting([.consumeOrExpelLeft, .consumeOrExpelRight])
+        let withKeys = columnActions.subtracting([
+            .consumeOrExpelLeft, .consumeOrExpelRight, .moveColumnLeft, .moveColumnRight,
+        ])
         #expect(withKeys.isSubset(of: map.active(scrollingShown: true).keys))
     }
 

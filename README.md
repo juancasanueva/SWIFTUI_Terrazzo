@@ -44,7 +44,7 @@ Every shortcut can be changed or turned off in Settings → Keyboard, or in `sho
 | Keys | Action |
 | --- | --- |
 | ⌃ ←→↑↓ | Focus the window in that direction, or the next monitor |
-| ⌃⇧ ←→↑↓ | Swap with the neighbor, or move to the next monitor |
+| ⌃⇧ ←→↑↓ | Swap with the neighbor, or move to the next monitor. In the Scrolling layout, ← → move the whole column |
 | ⌃⌥ ←→↑↓ | Resize: move the window's edge that way. In the Scrolling layout, ← → move the window into the column on that side, below its windows, or out of its own column |
 | ⌃⌥0 | Reset sizes on this screen |
 | ⌃ 1–9 | Switch to that workspace |
@@ -60,7 +60,6 @@ Every shortcut can be changed or turned off in Settings → Keyboard, or in `sho
 | ⌃⌥P | Clean Space: put the active window on a plain background |
 | ⌃⌥R | Retile |
 | ⌃⌥⌘1–5 | Number of windows on this screen |
-| ⌃⌥, ⌃⌥. | Scrolling layout: move the column left / right |
 | ⌃⌥W | Scrolling layout: change the column width: 1/3, 1/2, 2/3 |
 | ⌃⌥M | Scrolling layout: make the column full width, or put it back |
 
