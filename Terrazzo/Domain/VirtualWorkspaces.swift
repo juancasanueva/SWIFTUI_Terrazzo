@@ -119,6 +119,15 @@ struct VirtualWorkspaces: Equatable {
         if !others.contains(where: { $0.intersects(parked) }) { return right }
         return CGPoint(x: display.minX - windowSize.width + 1, y: display.maxY - 1)
     }
+
+    /// The workspace a scanned window belongs to. A window parked by a workspace that is showing, like a
+    /// scrolled-off column, keeps its workspace: its corner can lie more on a neighboring display than on its own.
+    static func observedKey(
+        located: WorkspaceKey?, stored: WorkspaceKey?, isParked: Bool, showing: Set<WorkspaceKey>
+    ) -> WorkspaceKey? {
+        if isParked, let stored, showing.contains(stored) { return stored }
+        return located
+    }
 }
 
 /// The workspace the user works in, so a window opened from there joins it. Apps choose where a new

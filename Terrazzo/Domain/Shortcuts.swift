@@ -108,6 +108,7 @@ enum ShortcutAction: String, CaseIterable, Codable, Sendable {
     case makePrimary, nextWindow, previousWindow, nextInTile, previousInTile, tabView, tabViewBackward
     case bigger, smaller, resetSizes
     case float, alwaysFloat, focus, noPeek, cleanSpace, retile
+    case consumeOrExpelLeft, consumeOrExpelRight, moveColumnLeft, moveColumnRight, cycleColumnWidth, fullWidthColumn
     case tile1, tile2, tile3, tile4, tile5
     case workspace1, workspace2, workspace3, workspace4, workspace5, workspace6, workspace7, workspace8, workspace9
     case moveToWorkspace1, moveToWorkspace2, moveToWorkspace3, moveToWorkspace4, moveToWorkspace5
@@ -143,6 +144,9 @@ enum ShortcutAction: String, CaseIterable, Codable, Sendable {
         case .noPeek: (.d, [])
         case .cleanSpace: (.p, [])
         case .retile: (.r, [])
+        // No Shift: with the ⌃⇧ prefix it would land on swapping and on next and previous window.
+        case .cycleColumnWidth: (.w, [])
+        case .fullWidthColumn: (.m, [])
         case .tile1: (.n1, .command)
         case .tile2: (.n2, .command)
         case .tile3: (.n3, .command)
@@ -200,6 +204,16 @@ enum ShortcutAction: String, CaseIterable, Codable, Sendable {
     }
 
     var isTabView: Bool { self == .tabView || self == .tabViewBackward }
+
+    /// Commands of the scrolling layout's columns. Their keys are taken only while a workspace on screen
+    /// scrolls, so they reach apps the rest of the time.
+    var isScrollingColumn: Bool {
+        switch self {
+        case .consumeOrExpelLeft, .consumeOrExpelRight, .moveColumnLeft, .moveColumnRight, .cycleColumnWidth,
+            .fullWidthColumn: true
+        default: false
+        }
+    }
 }
 
 enum ShortcutConflict: Equatable, Sendable {
@@ -210,6 +224,13 @@ enum ShortcutConflict: Equatable, Sendable {
 /// `~/.config/terrazzo/shortcuts.json`. Only keys the user changed are stored in `bindings`.
 struct ShortcutMap: Codable, Equatable, Sendable {
     static let off = "off"
+
+    /// Actions with no keys until the user assigns some. Bigger and smaller were replaced by the resize arrows.
+    /// In the scrolling layout the resize arrows move windows between columns and the swap arrows move
+    /// columns, so those commands need no keys of their own.
+    static let withoutDefaultKeys: Set<ShortcutAction> = [
+        .bigger, .smaller, .consumeOrExpelLeft, .consumeOrExpelRight, .moveColumnLeft, .moveColumnRight,
+    ]
 
     var enabled = true
     var prefix: ShortcutPrefix = .controlOption
@@ -228,8 +249,7 @@ struct ShortcutMap: Codable, Equatable, Sendable {
         if let number = action.moveWorkspaceNumber, let key = ShortcutKey(rawValue: "\(number)") {
             return KeyCombo(key: key, modifiers: [.control, .shift])
         }
-        // Replaced by the arrows below; still available to anyone who assigns them keys.
-        if action == .bigger || action == .smaller { return nil }
+        if Self.withoutDefaultKeys.contains(action) { return nil }
         let suffix = action.defaultSuffix
         if action.resizeDirection != nil {
             return KeyCombo(key: suffix.key, modifiers: [.control, .option])
@@ -285,6 +305,11 @@ struct ShortcutMap: Codable, Equatable, Sendable {
             if let combo = combo(for: action) { result[action] = combo }
         }
         return result
+    }
+
+    /// The shortcuts to register now: the column commands only while a workspace on screen scrolls.
+    func active(scrollingShown: Bool) -> [ShortcutAction: KeyCombo] {
+        scrollingShown ? active : active.filter { !$0.key.isScrollingColumn }
     }
 
     mutating func reset(_ action: ShortcutAction) {

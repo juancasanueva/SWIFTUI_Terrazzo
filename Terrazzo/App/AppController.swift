@@ -96,6 +96,8 @@ final class AppController {
 
     /// Windows parked in a corner because their workspace isn't showing.
     @ObservationIgnored private var hiddenWindows: Set<WindowID> = []
+    /// Whether the column shortcuts of the scrolling layout are registered.
+    @ObservationIgnored private var scrollingShown = false
     @ObservationIgnored private var lastWorkspaceSwitch = Date.distantPast
     @ObservationIgnored private var emptyFocus = EmptyWorkspaceFocus()
     @ObservationIgnored private var working = WorkingWorkspace()
@@ -243,7 +245,16 @@ final class AppController {
 
     func registerHotKeys() {
         guard isOperating else { return }
-        hotKeysFailed = !hotKeys.register(shortcuts.active).isEmpty
+        hotKeysFailed = !hotKeys.register(shortcuts.active(scrollingShown: scrollingShown)).isEmpty
+    }
+
+    /// Takes the column keys of the scrolling layout when a scrolling workspace comes on screen, and gives
+    /// them back to apps when none is left.
+    private func updateScrollingHotKeys(context: TilingContext) {
+        let shown = state.showsScrolling(context: context)
+        guard shown != scrollingShown else { return }
+        scrollingShown = shown
+        registerHotKeys()
     }
 
     func finishSetup() {
@@ -524,7 +535,11 @@ final class AppController {
         var windows: [ObservedWindow] = []
         for record in records where record.isTileable && !record.isMinimized && !excluded.contains(record.bundleID) {
             if isParked(record.id, displays: displays) { continue }
-            guard var key = key(for: record, displays: displays) else { continue }
+            guard
+                var key = VirtualWorkspaces.observedKey(
+                    located: key(for: record, displays: displays), stored: state.key(of: record.id),
+                    isParked: hiddenWindows.contains(record.id), showing: showing)
+            else { continue }
             // Never seen before: a window restored from the Dock keeps its app and returns where it was.
             if state.apps[record.id] == nil, !state.userFloats.contains(record.id) {
                 key = working.destination(
@@ -745,9 +760,9 @@ final class AppController {
 
     /// Parked windows the plan won't place: floats of a full workspace, windows behind Clean Space, and
     /// windows no longer tiled at all, such as an app just excluded.
-    private func bringBackWindowsWithoutAPlace(context: TilingContext) {
+    private func bringBackWindowsWithoutAPlace(context: TilingContext, except parked: Set<WindowID>) {
         for screen in context.screens {
-            for id in state.allWindows(on: screen.key) where hiddenWindows.remove(id) != nil {
+            for id in state.allWindows(on: screen.key) where !parked.contains(id) && hiddenWindows.remove(id) != nil {
                 center(id, context: context)
             }
         }
@@ -761,6 +776,23 @@ final class AppController {
             else { continue }
             let area = display.visibleFrame
             ax.move(id, to: CGPoint(x: area.midX - frame.width / 2, y: area.midY - frame.height / 2))
+        }
+    }
+
+    /// Scrolling-layout columns off screen wait where windows of hidden workspaces do, and stay in their
+    /// workspace: the corner keeps them on their own display.
+    private func parkOffScreenColumns(_ ids: [WindowID]) {
+        guard !ids.isEmpty else { return }
+        let displays = Displays.current()
+        for id in ids where !hiddenWindows.contains(id) {
+            guard let key = state.key(of: id), let display = displays.first(where: { $0.uuid == key.display }),
+                let frame = ax.currentFrame(of: id)
+            else { continue }
+            let others = displays.filter { $0.uuid != display.uuid }.map(\.frame)
+            ax.move(
+                id, to: VirtualWorkspaces.hiddenOrigin(display: display.frame, others: others, windowSize: frame.size))
+            hiddenWindows.insert(id)
+            lastApplied[id] = nil
         }
     }
 
@@ -878,7 +910,8 @@ final class AppController {
 
         for id in plan.centered { center(id, context: context) }
         for placement in plan.placements { hiddenWindows.remove(placement.id) }
-        bringBackWindowsWithoutAPlace(context: context)
+        bringBackWindowsWithoutAPlace(context: context, except: Set(plan.parked))
+        parkOffScreenColumns(plan.parked)
         hideWindowsOfOtherWorkspaces(context: context)
 
         let showing = Set(plan.showing)
@@ -899,6 +932,7 @@ final class AppController {
             return moved + apply(context: context, depth: depth + 1)
         }
         updateOverlays(context: context)
+        updateScrollingHotKeys(context: context)
         revision &+= 1
         scheduleLayoutSave()
         publishWorkspaces(displays: Displays.current())
@@ -1000,7 +1034,7 @@ final class AppController {
         }
         if let direction = action.resizeDirection {
             guard let id = shownFocusedWindow(), let key = state.key(of: id) else { return }
-            show(state.nudge(id, direction: direction, context: context()))
+            show(state.resizeOrMoveAcrossColumns(id, direction: direction, context: context()))
             saveScreenPreferences(key)
             apply()
             return
@@ -1045,10 +1079,10 @@ final class AppController {
         // Everything else acts on a tiled window only.
         guard let id = shownFocusedWindow() else { return }
         switch action {
-        case .swapLeft: show(state.moveOrSwap(id, direction: .left, context: context))
-        case .swapRight: show(state.moveOrSwap(id, direction: .right, context: context))
-        case .swapUp: show(state.moveOrSwap(id, direction: .up, context: context))
-        case .swapDown: show(state.moveOrSwap(id, direction: .down, context: context))
+        case .swapLeft: show(state.swapOrMoveColumn(id, direction: .left, context: context))
+        case .swapRight: show(state.swapOrMoveColumn(id, direction: .right, context: context))
+        case .swapUp: show(state.swapOrMoveColumn(id, direction: .up, context: context))
+        case .swapDown: show(state.swapOrMoveColumn(id, direction: .down, context: context))
         case .makePrimary: state.makePrimary(id, context: context)
         case .nextWindow, .previousWindow:
             if let next = state.adjacentWindow(to: id, forward: action == .nextWindow) { ax.focus(next) }
@@ -1062,6 +1096,12 @@ final class AppController {
             show(state.step(id, grow: action == .bigger, context: context))
             if let key = state.key(of: id) { saveScreenPreferences(key) }
         case .focus: state.toggleZoom(id, context: context)
+        case .consumeOrExpelLeft: state.consumeOrExpel(id, direction: .left, context: context)
+        case .consumeOrExpelRight: state.consumeOrExpel(id, direction: .right, context: context)
+        case .moveColumnLeft: state.moveColumn(of: id, direction: .left, context: context)
+        case .moveColumnRight: state.moveColumn(of: id, direction: .right, context: context)
+        case .cycleColumnWidth: state.cycleWidth(of: id, context: context)
+        case .fullWidthColumn: state.toggleFullWidth(of: id, context: context)
         default: return
         }
         apply(context: context)
