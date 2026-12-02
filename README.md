@@ -59,6 +59,7 @@ Every shortcut can be changed or turned off in Settings → Keyboard, or in `sho
 | ⌃⌥D | No peek mode: fade everything but the active window |
 | ⌃⌥P | Clean Space: put the active window on a plain background |
 | ⌃⌥R | Retile |
+| ⌃L | Switch this screen to the next layout: Grid, Columns, Rows, Side, Scrolling |
 | ⌃⌥⌘1–5 | Number of windows on this screen |
 | ⌃⌥W | Scrolling layout: change the column width: 1/3, 1/2, 2/3 |
 | ⌃⌥M | Scrolling layout: make the column full width, or put it back |

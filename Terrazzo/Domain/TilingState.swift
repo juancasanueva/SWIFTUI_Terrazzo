@@ -767,6 +767,20 @@ struct TilingState: Equatable {
         normalize(key, pull: true, context: context)
     }
 
+    /// Switches a workspace to the next layout in the order of the layout buttons, skipping Columns on a
+    /// vertical screen, where it isn't offered. Returns the layout it switched to.
+    @discardableResult
+    mutating func cycleLayout(on key: WorkspaceKey, context: TilingContext) -> LayoutKind {
+        guard let area = area(of: key, context: context) else { return context.policy.kind }
+        let current = resolvedKind(workspaces[key] ?? Workspace(), area: area, policy: context.policy)
+        let isVertical = Orientation(area: area) == .vertical
+        let offered = LayoutKind.allCases.filter { !(isVertical && $0 == .columns) }
+        let index = offered.firstIndex(of: current) ?? -1
+        let next = offered[(index + 1) % offered.count]
+        setKind(next, on: key, context: context)
+        return next
+    }
+
     /// Re-applies the screen limits after a setting or a learned minimum changed.
     mutating func refreshLimits(context: TilingContext) {
         for screen in context.screens { applyLimit(on: screen.key, context: context) }

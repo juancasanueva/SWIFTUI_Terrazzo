@@ -460,6 +460,7 @@ extension ShortcutAction {
         case .noPeek: "No peek mode"
         case .cleanSpace: "Clean Space"
         case .retile: "Retile"
+        case .cycleLayout: "Switch this screen to the next layout"
         case .tile1: "Tile 1 window on this screen"
         case .tile2: "Tile up to 2 windows on this screen"
         case .tile3: "Tile up to 3 windows on this screen"

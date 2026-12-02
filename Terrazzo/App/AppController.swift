@@ -1065,6 +1065,10 @@ final class AppController {
         case .retile:
             retile()
             return
+        case .cycleLayout:
+            guard let key = activeKey() else { return }
+            cycleLayout(on: key)
+            return
         case .resetSizes:
             guard let key = activeKey() else { return }
             resetSizes(on: key)
@@ -1148,6 +1152,15 @@ final class AppController {
         state.setKind(kind, on: key, context: context())
         saveScreenPreferences(key)
         apply()
+    }
+
+    /// Switches a workspace to the next layout and says which one it is now.
+    func cycleLayout(on key: WorkspaceKey) {
+        hydrate(key)
+        let kind = state.cycleLayout(on: key, context: context())
+        saveScreenPreferences(key)
+        apply()
+        overlays.showNotice(kind.name, large: true)
     }
 
     func resetSizes(on key: WorkspaceKey) {

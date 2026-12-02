@@ -107,7 +107,7 @@ enum ShortcutAction: String, CaseIterable, Codable, Sendable {
     case resizeLeft, resizeRight, resizeUp, resizeDown
     case makePrimary, nextWindow, previousWindow, nextInTile, previousInTile, tabView, tabViewBackward
     case bigger, smaller, resetSizes
-    case float, alwaysFloat, focus, noPeek, cleanSpace, retile
+    case float, alwaysFloat, focus, noPeek, cleanSpace, retile, cycleLayout
     case consumeOrExpelLeft, consumeOrExpelRight, moveColumnLeft, moveColumnRight, cycleColumnWidth, fullWidthColumn
     case tile1, tile2, tile3, tile4, tile5
     case workspace1, workspace2, workspace3, workspace4, workspace5, workspace6, workspace7, workspace8, workspace9
@@ -144,6 +144,7 @@ enum ShortcutAction: String, CaseIterable, Codable, Sendable {
         case .noPeek: (.d, [])
         case .cleanSpace: (.p, [])
         case .retile: (.r, [])
+        case .cycleLayout: (.l, [])
         // No Shift: with the ⌃⇧ prefix it would land on swapping and on next and previous window.
         case .cycleColumnWidth: (.w, [])
         case .fullWidthColumn: (.m, [])
@@ -270,6 +271,9 @@ struct ShortcutMap: Codable, Equatable, Sendable {
         }
         if action == .focus {
             return KeyCombo(key: .f, modifiers: .control)
+        }
+        if action == .cycleLayout {
+            return KeyCombo(key: .l, modifiers: .control)
         }
         if action == .float {
             return KeyCombo(key: .t, modifiers: .control)
