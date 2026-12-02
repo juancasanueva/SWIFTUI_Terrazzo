@@ -21,11 +21,14 @@ struct LayoutChoiceControls: View {
                 .accessibilityLabel(Text(option.title))
             }
             Spacer()
-            ForEach(1...(choice.maxCount == 5 ? 5 : 4), id: \.self) { count in
-                Button("\(count)") { onCount(count) }
-                    .buttonStyle(.bordered)
-                    .tint(count == choice.count ? .accentColor : nil)
-                    .disabled(count > choice.maxCount)
+            // The scrolling layout has no window limit.
+            if choice.kind != .scrolling {
+                ForEach(1...(choice.maxCount == 5 ? 5 : 4), id: \.self) { count in
+                    Button("\(count)") { onCount(count) }
+                        .buttonStyle(.bordered)
+                        .tint(count == choice.count ? .accentColor : nil)
+                        .disabled(count > choice.maxCount)
+                }
             }
         }
     }

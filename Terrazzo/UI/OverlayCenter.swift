@@ -99,7 +99,10 @@ final class OverlayCenter {
         if style != .none {
             for screen in model.context.screens {
                 guard let workspace = model.state.workspaces[screen.key] else { continue }
-                let showing = workspace.cleanSet ?? workspace.tiles.compactMap(\.windows.first)
+                let waiting = model.state.offScreenSlots(on: screen.key, context: model.context)
+                let showing =
+                    workspace.cleanSet
+                    ?? workspace.tiles.enumerated().compactMap { waiting.contains($0) ? nil : $1.windows.first }
                 for id in showing where style != .activeBorder && style != .glow || id == model.focused {
                     if let frame = model.frontFrames(id) { wanted[id] = frame }
                 }
@@ -185,7 +188,8 @@ final class OverlayCenter {
                 workspace.zoomed == nil
             else { continue }
             let frames = model.state.slotFrames(on: screen.key, context: model.context)
-            for (index, tile) in workspace.tiles.enumerated() {
+            let waiting = model.state.offScreenSlots(on: screen.key, context: model.context)
+            for (index, tile) in workspace.tiles.enumerated() where !waiting.contains(index) {
                 guard let shown = tile.windows.first, let frame = frames[safe: index] else { continue }
                 let isActive = tile.windows.contains { $0 == model.focused }
                 // A plain inactive tile has nothing to show.

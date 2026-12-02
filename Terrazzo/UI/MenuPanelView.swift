@@ -289,12 +289,13 @@ private struct PanelPreview: View {
         let area = controller.state.area(of: key, context: context) ?? CGRect(x: 0, y: 0, width: 16, height: 10)
         let workspace = controller.state.workspaces[key]
         let frames = controller.state.slotFrames(on: key, context: context)
+        let waiting = controller.state.offScreenSlots(on: key, context: context)
         let scale = 292 / max(area.width, 1)
         return VStack(alignment: .leading, spacing: 4) {
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.08))
                 ForEach(Array((workspace?.tiles ?? []).enumerated()), id: \.offset) { index, tile in
-                    if let frame = frames[safe: index], let shown = tile.windows.first {
+                    if !waiting.contains(index), let frame = frames[safe: index], let shown = tile.windows.first {
                         miniature(shown, tile: tile, zoomed: workspace?.zoomed)
                             .frame(width: frame.width * scale, height: frame.height * scale)
                             .offset(x: (frame.minX - area.minX) * scale, y: (frame.minY - area.minY) * scale)

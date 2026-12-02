@@ -490,6 +490,11 @@ struct TilingState: Equatable {
             area: area, gap: context.policy.gap)
     }
 
+    /// Slots of scrolling-layout columns waiting off screen. Overlays and previews leave them out.
+    func offScreenSlots(on key: WorkspaceKey, context: TilingContext) -> Set<Int> {
+        stripLayout(on: key, context: context)?.offScreen ?? []
+    }
+
     /// The dividers that can be dragged on a screen. In Focus and Clean Space windows aren't in their slots.
     /// Scrolling columns change width by steps instead.
     func dividers(on key: WorkspaceKey, context: TilingContext) -> [LayoutDivider] {

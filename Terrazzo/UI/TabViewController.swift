@@ -112,7 +112,9 @@ final class TabViewController {
             let key = context.screens.first { $0.key.display == display.uuid }?.key
             if let key, let workspace = controller.state.workspaces[key] {
                 let frames = controller.state.slotFrames(on: key, context: context)
-                for (slot, tile) in workspace.tiles.enumerated() {
+                // Columns scrolled off screen join the parked windows below.
+                let waiting = controller.state.offScreenSlots(on: key, context: context)
+                for (slot, tile) in workspace.tiles.enumerated() where !waiting.contains(slot) {
                     guard let frame = frames[safe: slot] else { continue }
                     // Stacked windows share their tile side by side, so each can be picked.
                     let width = frame.width / CGFloat(tile.windows.count)

@@ -745,9 +745,9 @@ final class AppController {
 
     /// Parked windows the plan won't place: floats of a full workspace, windows behind Clean Space, and
     /// windows no longer tiled at all, such as an app just excluded.
-    private func bringBackWindowsWithoutAPlace(context: TilingContext) {
+    private func bringBackWindowsWithoutAPlace(context: TilingContext, except parked: Set<WindowID>) {
         for screen in context.screens {
-            for id in state.allWindows(on: screen.key) where hiddenWindows.remove(id) != nil {
+            for id in state.allWindows(on: screen.key) where !parked.contains(id) && hiddenWindows.remove(id) != nil {
                 center(id, context: context)
             }
         }
@@ -761,6 +761,23 @@ final class AppController {
             else { continue }
             let area = display.visibleFrame
             ax.move(id, to: CGPoint(x: area.midX - frame.width / 2, y: area.midY - frame.height / 2))
+        }
+    }
+
+    /// Scrolling-layout columns off screen wait where windows of hidden workspaces do, and stay in their
+    /// workspace: the corner keeps them on their own display.
+    private func parkOffScreenColumns(_ ids: [WindowID]) {
+        guard !ids.isEmpty else { return }
+        let displays = Displays.current()
+        for id in ids where !hiddenWindows.contains(id) {
+            guard let key = state.key(of: id), let display = displays.first(where: { $0.uuid == key.display }),
+                let frame = ax.currentFrame(of: id)
+            else { continue }
+            let others = displays.filter { $0.uuid != display.uuid }.map(\.frame)
+            ax.move(
+                id, to: VirtualWorkspaces.hiddenOrigin(display: display.frame, others: others, windowSize: frame.size))
+            hiddenWindows.insert(id)
+            lastApplied[id] = nil
         }
     }
 
@@ -878,7 +895,8 @@ final class AppController {
 
         for id in plan.centered { center(id, context: context) }
         for placement in plan.placements { hiddenWindows.remove(placement.id) }
-        bringBackWindowsWithoutAPlace(context: context)
+        bringBackWindowsWithoutAPlace(context: context, except: Set(plan.parked))
+        parkOffScreenColumns(plan.parked)
         hideWindowsOfOtherWorkspaces(context: context)
 
         let showing = Set(plan.showing)

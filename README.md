@@ -60,6 +60,10 @@ Every shortcut can be changed or turned off in Settings → Keyboard, or in `sho
 | ⌃⌥P | Clean Space: put the active window on a plain background |
 | ⌃⌥R | Retile |
 | ⌃⌥⌘1–5 | Number of windows on this screen |
+| ⌃⌥⇧ ←→ | Scrolling layout: move the window into the next column, or out of its own |
+| ⌃⌥⇧] ⌃⌥⇧[ | Scrolling layout: move the column right / left |
+| ⌃⌥W | Scrolling layout: change the column width: 1/3, 1/2, 2/3 |
+| ⌃⌥⇧W | Scrolling layout: make the column full width, or put it back |
 
 Shortcuts follow a key's physical position, and they apply in every app while Terrazzo runs.
 
@@ -83,7 +87,8 @@ Shortcuts follow a key's physical position, and they apply in every app while Te
 
 ## How it works
 
-- **Layouts:** Grid, Columns, Rows and Side, with variations for ultrawide and vertical monitors. Each screen keeps its own layout, window count and sizes.
+- **Layouts:** Grid, Columns, Rows, Side and Scrolling, with variations for ultrawide and vertical monitors. Each screen keeps its own layout, window count and sizes.
+- **Scrolling:** windows sit in columns on a strip that can be wider than the screen, with no window limit. A new window opens in a column after the one you're in, half the screen wide. Focusing a column off screen moves the view just enough to show it whole; columns that don't fit wait parked in a screen corner, like other workspaces' windows. A column can hold several windows one above the other. Which windows share a column, and column widths, aren't kept when Terrazzo restarts.
 - **Stacks:** when a screen is full, a new window stacks on the tile you're working in. Focus a window first to choose which tile, or set "When a screen is full" to float new windows instead.
 - **Minimum sizes:** an app that refuses to shrink has its minimum learned, and split lines move to make room. If it still doesn't fit, it stacks or floats. Settings → Apps lists these and can forget them.
 - **Excluded apps:** untick the app's switch in the menu-bar panel to leave its windows where you put them.
@@ -131,7 +136,7 @@ Settings are plain JSON in `~/.config/terrazzo/`, or `$XDG_CONFIG_HOME/terrazzo/
 
 | Key | Meaning |
 | --- | --- |
-| `layout` | Default layout for workspaces that haven't chosen one: `grid`, `columns`, `rows` or `side`. Unset means Grid, or Rows on vertical monitors. Choose a workspace's own layout in the menu-bar panel or in Settings → Layout → Workspaces |
+| `layout` | Default layout for workspaces that haven't chosen one: `grid`, `columns`, `rows`, `side` or `scrolling`. Unset means Grid, or Rows on vertical monitors. Choose a workspace's own layout in the menu-bar panel or in Settings → Layout → Workspaces |
 | `windowsPerScreen` | Default number of tiles for workspaces that haven't chosen one, 1 to 5. Choose a workspace's own number in the menu-bar panel or in Settings → Layout → Workspaces |
 | `mainSize` | `half`, `sixty` or `twoThirds` |
 | `gap` | Space between windows, in points |
@@ -156,7 +161,7 @@ Keys are `ctrl`, `opt`, `shift` and `cmd` joined with `+`, and `off` disables a 
 { "prefix": "ctrl+opt", "bindings": { "retile": "ctrl+opt+t", "noPeek": "off", "tabView": "cmd+e" } }
 ```
 
-`prefix` applies to the shortcuts that start with ⌃⌥ in the table above, other than resizing and always-float's own Shift. It can be `ctrl+opt`, `opt+cmd` or `ctrl+shift`. Shortcuts you set yourself don't change with it.
+`prefix` applies to the shortcuts that start with ⌃⌥ in the table above, other than resizing, keeping their own Shift. It can be `ctrl+opt`, `opt+cmd` or `ctrl+shift`. Shortcuts you set yourself don't change with it.
 
 ## Command line
 
