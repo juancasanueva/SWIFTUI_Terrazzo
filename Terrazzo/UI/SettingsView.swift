@@ -465,6 +465,12 @@ extension ShortcutAction {
         case .tile3: "Tile up to 3 windows on this screen"
         case .tile4: "Tile up to 4 windows on this screen"
         case .tile5: "Tile up to 5 windows"
+        case .consumeOrExpelLeft: "Scrolling: move the window into the column on the left, or out of its column"
+        case .consumeOrExpelRight: "Scrolling: move the window into the column on the right, or out of its column"
+        case .moveColumnLeft: "Scrolling: move the column left"
+        case .moveColumnRight: "Scrolling: move the column right"
+        case .cycleColumnWidth: "Scrolling: change the column width"
+        case .fullWidthColumn: "Scrolling: make the column full width, or restore it"
         default: ""
         }
     }

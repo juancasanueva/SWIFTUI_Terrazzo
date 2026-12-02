@@ -1062,6 +1062,12 @@ final class AppController {
             show(state.step(id, grow: action == .bigger, context: context))
             if let key = state.key(of: id) { saveScreenPreferences(key) }
         case .focus: state.toggleZoom(id, context: context)
+        case .consumeOrExpelLeft: state.consumeOrExpel(id, direction: .left, context: context)
+        case .consumeOrExpelRight: state.consumeOrExpel(id, direction: .right, context: context)
+        case .moveColumnLeft: state.moveColumn(of: id, direction: .left, context: context)
+        case .moveColumnRight: state.moveColumn(of: id, direction: .right, context: context)
+        case .cycleColumnWidth: state.cycleWidth(of: id, context: context)
+        case .fullWidthColumn: state.toggleFullWidth(of: id, context: context)
         default: return
         }
         apply(context: context)

@@ -1,0 +1,98 @@
+import CoreGraphics
+
+/// Commands of the scrolling layout. Each acts on the column of a window, and does nothing in other layouts.
+extension TilingState {
+    /// Moves a window that has a column to itself into the neighboring column, at the bottom. A window that
+    /// shares its column moves out into a column of its own on that side instead.
+    mutating func consumeOrExpel(_ id: WindowID, direction: Direction, context: TilingContext) {
+        guard direction == .left || direction == .right,
+            let (key, tile, columns, column) = scrollingColumn(of: id, context: context),
+            var workspace = workspaces[key]
+        else { return }
+        let toLeft = direction == .left
+        var moving = workspace.tiles[tile]
+
+        if columns[column].count > 1 {
+            moving.column = nil
+            moving.width = nil
+            moving.isFullWidth = false
+            workspace.tiles.remove(at: tile)
+            let target = toLeft ? columns[column].lowerBound : columns[column].upperBound - 1
+            workspace.tiles.insert(moving, at: target)
+            workspace.activeTile = target
+        } else {
+            let neighbor = column + (toLeft ? -1 : 1)
+            guard columns.indices.contains(neighbor) else { return }
+            let name = workspace.tiles[columns[neighbor].lowerBound].column ?? takeColumnName()
+            for index in columns[neighbor] { workspace.tiles[index].column = name }
+            let shape = workspace.tiles[columns[neighbor].lowerBound]
+            moving.column = name
+            moving.width = shape.width
+            moving.isFullWidth = shape.isFullWidth
+            workspace.tiles.remove(at: tile)
+            // The bottom of the neighbor: on the left it ends where this tile was; on the right it moved down one.
+            let target = toLeft ? tile : columns[neighbor].upperBound - 1
+            workspace.tiles.insert(moving, at: target)
+            workspace.activeTile = target
+        }
+        workspaces[key] = workspace
+    }
+
+    /// Swaps a window's column with the neighboring one, all its windows together.
+    mutating func moveColumn(of id: WindowID, direction: Direction, context: TilingContext) {
+        guard direction == .left || direction == .right,
+            let (key, tile, columns, column) = scrollingColumn(of: id, context: context),
+            var workspace = workspaces[key]
+        else { return }
+        let neighbor = column + (direction == .left ? -1 : 1)
+        guard columns.indices.contains(neighbor) else { return }
+        var order = columns.map { Array(workspace.tiles[$0]) }
+        order.swapAt(column, neighbor)
+        workspace.tiles = order.flatMap { $0 }
+        let start = order[..<neighbor].reduce(0) { $0 + $1.count }
+        workspace.activeTile = start + (tile - columns[column].lowerBound)
+        workspaces[key] = workspace
+    }
+
+    /// Steps a window's column to the next wider preset width, back to the narrowest after the widest.
+    mutating func cycleWidth(of id: WindowID, context: TilingContext) {
+        guard let (key, _, columns, column) = scrollingColumn(of: id, context: context),
+            var workspace = workspaces[key]
+        else { return }
+        let current = workspace.tiles[columns[column].lowerBound].shownWidth
+        let next = ScrollingStrip.presets.first { $0 > current + 0.001 } ?? ScrollingStrip.presets[0]
+        for index in columns[column] {
+            workspace.tiles[index].width = next
+            workspace.tiles[index].isFullWidth = false
+        }
+        workspaces[key] = workspace
+    }
+
+    /// Makes a window's column as wide as the screen, or gives it back the width it had.
+    mutating func toggleFullWidth(of id: WindowID, context: TilingContext) {
+        guard let (key, _, columns, column) = scrollingColumn(of: id, context: context),
+            var workspace = workspaces[key]
+        else { return }
+        let full = !workspace.tiles[columns[column].lowerBound].isFullWidth
+        for index in columns[column] { workspace.tiles[index].isFullWidth = full }
+        workspaces[key] = workspace
+    }
+
+    /// The workspace, tile and column of a window shown in the scrolling layout.
+    private func scrollingColumn(
+        of id: WindowID, context: TilingContext
+    ) -> (key: WorkspaceKey, tile: Int, columns: [Range<Int>], column: Int)? {
+        guard let key = key(of: id), isScrolling(key, context: context), let workspace = workspaces[key],
+            workspace.cleanSet == nil,
+            let tile = workspace.tiles.firstIndex(where: { $0.windows.contains(id) })
+        else { return nil }
+        let columns = ScrollingStrip.columns(workspace.tiles)
+        guard let column = columns.firstIndex(where: { $0.contains(tile) }) else { return nil }
+        return (key, tile, columns, column)
+    }
+
+    private mutating func takeColumnName() -> Int {
+        defer { nextColumn += 1 }
+        return nextColumn
+    }
+}

@@ -187,4 +187,116 @@ struct ScrollingLayoutTests {
         state.setKind(.scrolling, on: left, context: grid)
         #expect(tiles(state).count == 4)
     }
+
+    // MARK: Commands
+
+    private func columns(_ state: TilingState) -> [[WindowID]] {
+        let tiles = state.workspaces[left]?.tiles ?? []
+        return ScrollingStrip.columns(tiles).map { range in tiles[range].flatMap(\.windows) }
+    }
+
+    @Test func aLoneWindowMovesIntoTheNeighboringColumn() {
+        var state = filled([1, 2, 3])
+        state.consumeOrExpel(3, direction: .left, context: context())
+        #expect(columns(state) == [[1], [2, 3]])
+        state.consumeOrExpel(1, direction: .right, context: context())
+        #expect(columns(state) == [[2, 3, 1]])
+        #expect(state.workspaces[left]?.tiles[state.workspaces[left]!.activeTile].windows == [1])
+    }
+
+    @Test func aWindowSharingAColumnMovesOutIntoItsOwn() {
+        var state = filled([1, 2, 3])
+        state.consumeOrExpel(3, direction: .left, context: context())
+        state.consumeOrExpel(2, direction: .right, context: context())
+        #expect(columns(state) == [[1], [3], [2]])
+        state.consumeOrExpel(3, direction: .left, context: context())
+        state.consumeOrExpel(3, direction: .left, context: context())
+        #expect(columns(state) == [[3], [1], [2]])
+    }
+
+    @Test func aLoneWindowAtTheEndOfTheStripStaysPut() {
+        var state = filled([1, 2])
+        state.consumeOrExpel(1, direction: .left, context: context())
+        #expect(columns(state) == [[1], [2]])
+    }
+
+    @Test func columnsMoveWithAllTheirWindows() {
+        var state = filled([1, 2, 3])
+        state.consumeOrExpel(2, direction: .left, context: context())
+        state.moveColumn(of: 1, direction: .right, context: context())
+        #expect(columns(state) == [[3], [1, 2]])
+        state.moveColumn(of: 2, direction: .right, context: context())
+        #expect(columns(state) == [[3], [1, 2]])
+        state.moveColumn(of: 3, direction: .right, context: context())
+        #expect(columns(state) == [[1, 2], [3]])
+    }
+
+    @Test func widthCyclesThroughThePresets() {
+        var state = filled([1, 2])
+        let width = { state.workspaces[left]?.tiles[0].shownWidth }
+        state.cycleWidth(of: 1, context: context())
+        #expect(width() == 2.0 / 3)
+        state.cycleWidth(of: 1, context: context())
+        #expect(width() == 1.0 / 3)
+        state.cycleWidth(of: 1, context: context())
+        #expect(width() == 0.5)
+    }
+
+    @Test func fullWidthTogglesBackToTheColumnsWidth() {
+        var state = filled([1, 2, 3])
+        state.consumeOrExpel(2, direction: .left, context: context())
+        state.cycleWidth(of: 1, context: context())
+        state.toggleFullWidth(of: 2, context: context())
+        #expect(state.workspaces[left]?.tiles[0].shownWidth == 1)
+        #expect(state.workspaces[left]?.tiles[1].shownWidth == 1)
+        let plan = state.plan(context: context())
+        #expect(plan.parked == [3])
+        state.toggleFullWidth(of: 1, context: context())
+        #expect(state.workspaces[left]?.tiles[0].shownWidth == 2.0 / 3)
+    }
+
+    @Test func showingAWindowScrollsToIt() {
+        var state = filled([1, 2, 3])
+        state.show(1)
+        #expect(state.plan(context: context()).parked == [3])
+    }
+
+    @Test func showingAWindowInAnotherLayoutStillPutsItOnTop() {
+        var policy = TilingPolicy(gap: 0)
+        policy.count = 2
+        let grid = TilingContext(
+            screens: [ScreenGeometry(key: left, area: leftArea)], policy: policy, minimumSize: { _ in .zero })
+        var state = TilingState()
+        for count in 1...3 {
+            _ = state.reconcile(snapshot(Array([WindowID(1), 2, 3][0..<count])), context: grid)
+        }
+        let stacked = tiles(state).first { $0.count > 1 } ?? []
+        state.show(stacked[1])
+        #expect(tiles(state).contains([stacked[1], stacked[0]]))
+    }
+
+    @Test func columnCommandsLeaveOtherLayoutsAlone() {
+        var policy = TilingPolicy(gap: 0)
+        policy.count = 3
+        let grid = TilingContext(
+            screens: [ScreenGeometry(key: left, area: leftArea)], policy: policy, minimumSize: { _ in .zero })
+        var state = TilingState()
+        for count in 1...3 {
+            _ = state.reconcile(snapshot(Array([WindowID(1), 2, 3][0..<count])), context: grid)
+        }
+        let before = state
+        state.consumeOrExpel(3, direction: .left, context: grid)
+        state.moveColumn(of: 1, direction: .right, context: grid)
+        state.cycleWidth(of: 1, context: grid)
+        state.toggleFullWidth(of: 1, context: grid)
+        #expect(state == before)
+    }
+
+    @Test func columnShortcutsHaveDefaults() {
+        let map = ShortcutMap()
+        #expect(map.combo(for: .consumeOrExpelLeft) == KeyCombo(key: .left, modifiers: [.control, .option, .shift]))
+        #expect(map.combo(for: .moveColumnRight) == KeyCombo(key: .rightBracket, modifiers: [.control, .option, .shift]))
+        #expect(map.combo(for: .cycleColumnWidth) == KeyCombo(key: .w, modifiers: [.control, .option]))
+        #expect(map.combo(for: .fullWidthColumn) == KeyCombo(key: .w, modifiers: [.control, .option, .shift]))
+    }
 }

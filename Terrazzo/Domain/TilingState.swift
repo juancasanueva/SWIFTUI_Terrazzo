@@ -154,6 +154,8 @@ struct TilingState: Equatable {
     private var minimizedOrigins: [WindowID: Origin] = [:]
     private var pendingCenter: [WindowID] = []
     private var lastFrames: [WindowID: CGRect] = [:]
+    /// The next name for a scrolling-layout column of more than one tile.
+    var nextColumn = 1
 
     // MARK: Reconciling
 
