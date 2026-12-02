@@ -6,6 +6,8 @@ enum ScrollingStrip {
     /// The widths that cycling steps through, as shares of the screen.
     static let presets: [CGFloat] = [1.0 / 3, 0.5, 2.0 / 3]
     static let defaultWidth: CGFloat = 0.5
+    /// Rounding slack when asking whether columns fit: columns that fill the screen exactly still fit.
+    static let tolerance: CGFloat = 0.5
 
     /// The width of a column taking `fraction` of the screen, so that two halves or three thirds and the gaps
     /// around them fill it exactly.
@@ -40,8 +42,8 @@ enum ScrollingStrip {
         }
         var first = min(max(previous, 0), widths.count - 1)
         if focused < first { first = focused }
-        while first < focused, span(first...focused) > available { first += 1 }
-        while first > 0, span((first - 1)...(widths.count - 1)) <= available { first -= 1 }
+        while first < focused, span(first...focused) > available + tolerance { first += 1 }
+        while first > 0, span((first - 1)...(widths.count - 1)) <= available + tolerance { first -= 1 }
         return first
     }
 
@@ -75,7 +77,7 @@ enum ScrollingStrip {
                 frames[tile] = CGRect(
                     x: x, y: area.minY + gap + CGFloat(row) * (height + gap), width: width, height: height)
             }
-            if x < area.minX || x + width > area.maxX + 0.5 { offScreen.formUnion(column) }
+            if x < area.minX - tolerance || x + width > area.maxX + tolerance { offScreen.formUnion(column) }
             x += width + gap
         }
         return Layout(frames: frames, offScreen: offScreen, firstColumn: first)

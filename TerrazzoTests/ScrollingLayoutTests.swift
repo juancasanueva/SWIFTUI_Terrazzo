@@ -389,4 +389,56 @@ struct ScrollingLayoutTests {
         #expect(plan.parked == [])
         #expect(Set(plan.placements.map(\.id)).union(state.workspaces[left]?.overflow ?? []) == Set(1...7))
     }
+
+    // MARK: Rounding
+
+    private func context(area: CGRect, gap: CGFloat) -> TilingContext {
+        var policy = TilingPolicy(gap: gap)
+        policy.kind = .scrolling
+        policy.kindIsChosen = true
+        return TilingContext(
+            screens: [ScreenGeometry(key: left, area: area)], policy: policy, minimumSize: { _ in .zero })
+    }
+
+    private static let roundingAreas = [
+        CGRect(x: 0, y: 25, width: 1470, height: 931), CGRect(x: 1512.5, y: 25, width: 1469.5, height: 931),
+        CGRect(x: -1728, y: 38, width: 1727, height: 1079), CGRect(x: 3008.3, y: 0, width: 2560.7, height: 1400),
+    ]
+
+    @Test(arguments: roundingAreas)
+    func theFocusedColumnIsNeverParked(area: CGRect) {
+        for gap in [CGFloat(0), 5, 7, 8, 13] {
+            let ctx = context(area: area, gap: gap)
+            var state = filled([1, 2, 3, 4, 5, 6], context: ctx)
+            for (index, id) in [WindowID(1), 2, 3, 4, 5, 6].enumerated() {
+                for _ in 0..<(index % 3) { state.cycleWidth(of: id, context: ctx) }
+            }
+            for focused in [WindowID(6), 1, 4, 2, 5, 3, 6] {
+                _ = state.reconcile(
+                    Snapshot(
+                        windows: (1...6).map { ObservedWindow(id: WindowID($0), app: "app", key: left, frame: .zero) },
+                        minimized: [], focused: focused), context: ctx)
+                #expect(!state.plan(context: ctx).parked.contains(focused), "gap \(gap), focused \(focused)")
+            }
+        }
+    }
+
+    @Test(arguments: roundingAreas)
+    func aThirdAndTwoThirdsShareTheScreen(area: CGRect) {
+        for gap in [CGFloat(0), 5, 7, 8, 13] {
+            let ctx = context(area: area, gap: gap)
+            var state = filled([1, 2], context: ctx)
+            state.cycleWidth(of: 1, context: ctx)
+            state.cycleWidth(of: 1, context: ctx)
+            state.cycleWidth(of: 2, context: ctx)
+            for focused in [WindowID(2), 1, 2] {
+                _ = state.reconcile(
+                    Snapshot(
+                        windows: [1, 2].map { ObservedWindow(id: $0, app: "app", key: left, frame: .zero) },
+                        minimized: [], focused: focused), context: ctx)
+                #expect(state.plan(context: ctx).parked == [], "gap \(gap), focused \(focused)")
+            }
+        }
+    }
 }
+
