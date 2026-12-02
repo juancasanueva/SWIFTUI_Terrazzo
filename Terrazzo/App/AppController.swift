@@ -1366,6 +1366,12 @@ final class AppController {
         overlays.showDropHighlight(frame, text: String(localized: "Move here"))
     }
 
+    /// Scrolls a scrolling-layout workspace one column toward a side, by focusing the nearest column waiting there.
+    func scrollStrip(on key: WorkspaceKey, toward side: Direction) {
+        guard let id = state.nearestWaitingWindow(on: key, side: side, context: context()) else { return }
+        showWindow(id)
+    }
+
     func showWindow(_ id: WindowID) {
         emptyFocus.windowChosen()
         // Tab View and chips can pick a window from a workspace that isn't showing.
