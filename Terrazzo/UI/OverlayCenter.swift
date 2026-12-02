@@ -100,6 +100,7 @@ final class OverlayCenter {
     /// A marker on each side of a screen where scrolling-layout columns wait off screen.
     private func updateEdgeMarkers(_ model: OverlayModel, controller: AppController) {
         var seen: Set<String> = []
+        let color = NSColor(hex: model.settings.highlight.color) ?? .systemOrange
         for screen in model.context.screens {
             guard let waiting = model.state.waitingColumns(on: screen.key, context: model.context) else { continue }
             for (side, count) in [(Direction.left, waiting.left), (.right, waiting.right)] where count > 0 {
@@ -108,7 +109,7 @@ final class OverlayCenter {
                 let panel = edgeMarkers[id] ?? EdgeMarkerPanel()
                 edgeMarkers[id] = panel
                 let key = screen.key
-                panel.show(count: count, side: side, key: key, area: screen.area) { [weak controller] in
+                panel.show(count: count, side: side, key: key, area: screen.area, color: color) { [weak controller] in
                     controller?.scrollStrip(on: key, toward: side)
                 }
             }

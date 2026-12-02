@@ -6,20 +6,23 @@ import SwiftUI
 struct EdgeMarkerView: View {
     let count: Int
     let side: Direction
+    let color: NSColor
     let onClick: () -> Void
 
     var body: some View {
         Button(action: onClick) {
-            VStack(spacing: 2) {
+            VStack(spacing: 4) {
                 Image(systemName: side == .left ? "chevron.left" : "chevron.right")
-                    .font(.system(size: 9, weight: .bold))
-                Text("\(count)").font(.system(size: 10, weight: .semibold)).monospacedDigit()
+                    .font(.system(size: 13, weight: .heavy))
+                Text("\(count)").font(.system(size: 13, weight: .bold)).monospacedDigit()
             }
             .foregroundStyle(.white)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Capsule().fill(Color.black.opacity(0.55)))
-            .overlay(Capsule().strokeBorder(Color.white.opacity(0.25), lineWidth: 0.5))
+            .frame(width: EdgeMarkerMetrics.barSize.width, height: EdgeMarkerMetrics.barSize.height)
+            .background(Capsule().fill(Color(nsColor: color).opacity(0.92)))
+            .overlay(Capsule().strokeBorder(Color.white.opacity(0.5), lineWidth: 1))
+            .shadow(color: .black.opacity(0.45), radius: 4)
             .contentShape(Capsule())
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .buttonStyle(.plain)
         .help(side == .left ? Text("\(count) more on the left") : Text("\(count) more on the right"))
@@ -29,12 +32,16 @@ struct EdgeMarkerView: View {
 }
 
 enum EdgeMarkerMetrics {
-    static let size = CGSize(width: 16, height: 72)
+    static let barSize = CGSize(width: 24, height: 110)
+    /// Room around the bar for its shadow.
+    static let margin: CGFloat = 6
+    static let size = CGSize(width: barSize.width + 2 * margin, height: barSize.height + 2 * margin)
+    /// The bar's distance from the screen edge.
     static let inset: CGFloat = 2
 
     /// Centered on the side of the screen area, just inside its edge.
     static func frame(in area: CGRect, side: Direction) -> CGRect {
-        let x = side == .left ? area.minX + inset : area.maxX - inset - size.width
+        let x = side == .left ? area.minX + inset - margin : area.maxX - inset - barSize.width - margin
         return CGRect(x: x, y: area.midY - size.height / 2, width: size.width, height: size.height)
     }
 }
@@ -59,12 +66,15 @@ final class EdgeMarkerPanel: NSPanel {
         ignoresMouseEvents = false
     }
 
-    private var shown: (count: Int, side: Direction, key: WorkspaceKey)?
+    private var shown: (count: Int, side: Direction, key: WorkspaceKey, color: NSColor)?
 
-    func show(count: Int, side: Direction, key: WorkspaceKey, area: CGRect, onClick: @escaping () -> Void) {
-        if shown?.count != count || shown?.side != side || shown?.key != key {
-            contentView = FirstClickHostingView(rootView: EdgeMarkerView(count: count, side: side, onClick: onClick))
-            shown = (count, side, key)
+    func show(
+        count: Int, side: Direction, key: WorkspaceKey, area: CGRect, color: NSColor, onClick: @escaping () -> Void
+    ) {
+        if shown?.count != count || shown?.side != side || shown?.key != key || shown?.color != color {
+            contentView = FirstClickHostingView(
+                rootView: EdgeMarkerView(count: count, side: side, color: color, onClick: onClick))
+            shown = (count, side, key, color)
         }
         setFrame(Displays.toAppKit(EdgeMarkerMetrics.frame(in: area, side: side)), display: true)
         orderFrontRegardless()
