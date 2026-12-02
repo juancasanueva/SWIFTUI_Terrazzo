@@ -93,6 +93,8 @@ struct Plan: Equatable, Sendable {
     var showing: [WindowID] = []
     /// Windows to move once to the middle of their screen.
     var centered: [WindowID] = []
+    /// Windows of scrolling-layout columns off screen, which wait at the screen's edge.
+    var parked: [WindowID] = []
 }
 
 enum Notice: Equatable, Sendable {
@@ -103,6 +105,11 @@ enum Notice: Equatable, Sendable {
 struct Tile: Equatable, Sendable {
     /// The showing window first, then the rest by most recent use.
     var windows: [WindowID]
+    /// In the scrolling layout, neighboring tiles with the same name share a column. Nil is a column of its own.
+    var column: Int?
+    /// In the scrolling layout, the column's share of the screen width, when not the default.
+    var width: CGFloat?
+    var isFullWidth = false
 
     /// A fixed order for showing the stack, newest first, so windows keep their place as they take turns.
     var barOrder: [WindowID] { windows.sorted(by: >) }
@@ -129,6 +136,8 @@ struct Workspace: Equatable, Sendable {
     var activeTile = 0
     /// The limit last applied, to notice when it changed while the Space was away.
     var appliedLimit: Int?
+    /// In the scrolling layout, the column at the screen's left edge.
+    var firstColumn = 0
 }
 
 struct TilingState: Equatable {
@@ -282,7 +291,13 @@ struct TilingState: Equatable {
 
         workspaces[key] = workspace
         if canAddTile(on: key, app: window.app, context: context) {
-            workspaces[key]?.tiles.append(Tile(windows: [window.id]))
+            if isScrolling(key, context: context), !workspace.tiles.isEmpty {
+                let focused = min(workspace.activeTile, workspace.tiles.count - 1)
+                let column = ScrollingStrip.columns(workspace.tiles).first { $0.contains(focused) }
+                workspaces[key]?.tiles.insert(Tile(windows: [window.id]), at: column?.upperBound ?? workspace.tiles.count)
+            } else {
+                workspaces[key]?.tiles.append(Tile(windows: [window.id]))
+            }
             return []
         }
         switch context.policy.whenFull {
@@ -354,8 +369,15 @@ struct TilingState: Equatable {
         guard let area = area(of: key, context: context) else { return 1 }
         let workspace = workspaces[key] ?? Workspace()
         let kind = resolvedKind(workspace, area: area, policy: context.policy)
+        // The strip grows past the screen instead of filling up.
+        if kind == .scrolling { return .max }
         let cap = LayoutEngine.maxCount(kind: kind, area: area, gap: context.policy.gap)
         return max(1, min(workspace.count ?? context.policy.count, cap))
+    }
+
+    func isScrolling(_ key: WorkspaceKey, context: TilingContext) -> Bool {
+        guard let area = area(of: key, context: context) else { return false }
+        return resolvedKind(workspaces[key] ?? Workspace(), area: area, policy: context.policy) == .scrolling
     }
 
     private func slotMinimums(_ tiles: [Tile], context: TilingContext) -> [Int: CGSize] {
@@ -374,6 +396,7 @@ struct TilingState: Equatable {
 
     private func fits(_ tiles: [Tile], on key: WorkspaceKey, context: TilingContext) -> Bool {
         guard let area = area(of: key, context: context) else { return false }
+        if isScrolling(key, context: context) { return true }
         let workspace = workspaces[key] ?? Workspace()
         let shape = LayoutEngine.shape(
             kind: resolvedKind(workspace, area: area, policy: context.policy), count: tiles.count, area: area,
@@ -445,6 +468,7 @@ struct TilingState: Equatable {
         guard let area = area(of: key, context: context), let workspace = workspaces[key],
             !workspace.tiles.isEmpty
         else { return [] }
+        if let strip = stripLayout(on: key, context: context) { return strip.frames }
         let shape = LayoutEngine.shape(
             kind: resolvedKind(workspace, area: area, policy: context.policy), count: workspace.tiles.count,
             area: area, main: context.policy.main, overrides: workspace.overrides)
@@ -454,10 +478,22 @@ struct TilingState: Equatable {
         ).frames
     }
 
+    /// Where the scrolling layout puts a workspace's tiles, or nil for the other layouts.
+    func stripLayout(on key: WorkspaceKey, context: TilingContext) -> ScrollingStrip.Layout? {
+        guard isScrolling(key, context: context), let area = area(of: key, context: context),
+            let workspace = workspaces[key], !workspace.tiles.isEmpty
+        else { return nil }
+        return ScrollingStrip.layout(
+            tiles: workspace.tiles, focusedTile: workspace.activeTile, previousFirst: workspace.firstColumn,
+            area: area, gap: context.policy.gap)
+    }
+
     /// The dividers that can be dragged on a screen. In Focus and Clean Space windows aren't in their slots.
+    /// Scrolling columns change width by steps instead.
     func dividers(on key: WorkspaceKey, context: TilingContext) -> [LayoutDivider] {
         guard let area = area(of: key, context: context), let workspace = workspaces[key],
-            !workspace.tiles.isEmpty, workspace.zoomed == nil, workspace.cleanSet == nil
+            !workspace.tiles.isEmpty, workspace.zoomed == nil, workspace.cleanSet == nil,
+            !isScrolling(key, context: context)
         else { return [] }
         let shape = LayoutEngine.shape(
             kind: resolvedKind(workspace, area: area, policy: context.policy), count: workspace.tiles.count,
@@ -484,7 +520,19 @@ struct TilingState: Equatable {
             }
 
             let frames = slotFrames(on: screen.key, context: context)
+            let strip = stripLayout(on: screen.key, context: context)
+            if let strip { workspaces[screen.key]?.firstColumn = strip.firstColumn }
             for (slot, tile) in workspace.tiles.enumerated() {
+                if strip?.offScreen.contains(slot) == true {
+                    for id in tile.windows {
+                        if id == workspace.zoomed {
+                            plan.placements.append(Placement(id: id, frame: full))
+                        } else {
+                            plan.parked.append(id)
+                        }
+                    }
+                    continue
+                }
                 plan.showing.append(tile.windows[0])
                 for id in tile.windows {
                     plan.placements.append(
@@ -663,6 +711,8 @@ struct TilingState: Equatable {
         else { return }
         workspace.tiles[index].windows.removeAll { $0 == id }
         workspace.tiles[index].windows.insert(id, at: 0)
+        // Focus follows right after; the scrolling layout scrolls to it without waiting for macOS to report it.
+        workspace.activeTile = index
         workspaces[key] = workspace
     }
 
@@ -679,7 +729,8 @@ struct TilingState: Equatable {
         guard let target = nextScreen(from: key, direction: direction, context: context) else { return nil }
         let targetFrames = slotFrames(on: target, context: context)
         let center = CGPoint(x: current.midX, y: current.midY)
-        let nearest = targetFrames.indices.min {
+        let waiting = stripLayout(on: target, context: context)?.offScreen ?? []
+        let nearest = targetFrames.indices.filter { !waiting.contains($0) }.min {
             Self.distance(targetFrames[$0], center) < Self.distance(targetFrames[$1], center)
         }
         return nearest.flatMap { workspaces[target]?.tiles[safe: $0]?.windows.first }

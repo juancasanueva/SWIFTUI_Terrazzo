@@ -1,7 +1,7 @@
 import CoreGraphics
 
 enum LayoutKind: String, Codable, CaseIterable, Sendable {
-    case grid, columns, rows, side
+    case grid, columns, rows, side, scrolling
 }
 
 enum MainSize: String, Codable, CaseIterable, Sendable {
@@ -121,7 +121,8 @@ enum LayoutEngine {
             default: slots = [[0, 3], [1, 2] + Array(4..<max(n, 4))]
             }
             sharedTrackKey = true
-        case .columns:
+        case .columns, .scrolling:
+            // The scrolling layout places tiles itself; this shape only stands in where a shape is asked for.
             slots = (0..<n).map { [$0] }
             rowsFirst = false
             trackWeights = lineWeights(n, main: main)
@@ -316,7 +317,7 @@ enum LayoutEngine {
         case .vertical:
             switch kind {
             case .grid: return 4
-            case .rows, .columns: return 3
+            case .rows, .columns, .scrolling: return 3
             case .side: return 5
             }
         case .ultrawide where kind == .side:

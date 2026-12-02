@@ -8,6 +8,7 @@ extension LayoutKind {
         case .columns: "Columns"
         case .rows: "Rows"
         case .side: "Side"
+        case .scrolling: "Scrolling"
         }
     }
 
@@ -17,6 +18,7 @@ extension LayoutKind {
         case .columns: "rectangle.split.3x1"
         case .rows: "rectangle.split.1x2"
         case .side: "sidebar.right"
+        case .scrolling: "arrow.left.and.right.square"
         }
     }
 }

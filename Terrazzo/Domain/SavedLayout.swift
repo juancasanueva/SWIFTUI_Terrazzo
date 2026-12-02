@@ -43,7 +43,7 @@ extension TilingState {
             return saved.apps[String(id)] == owner
         }
         for entry in saved.entries {
-            let tiles = entry.tiles.map { $0.filter(isSame) }.filter { !$0.isEmpty }.map(Tile.init(windows:))
+            let tiles = entry.tiles.map { $0.filter(isSame) }.filter { !$0.isEmpty }.map { Tile(windows: $0) }
             let overflow = entry.overflow.filter(isSame)
             guard !tiles.isEmpty || !overflow.isEmpty else { continue }
             var workspace = workspaces[entry.key] ?? Workspace()
