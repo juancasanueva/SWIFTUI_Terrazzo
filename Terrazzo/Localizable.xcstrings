@@ -5684,6 +5684,34 @@
           }
         }
       }
+    },
+    "Switch this screen to the next layout": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambiar esta pantalla al siguiente diseño"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この画面を次のレイアウトに切り替え"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 화면을 다음 레이아웃으로 전환"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将此屏幕切换到下一个布局"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

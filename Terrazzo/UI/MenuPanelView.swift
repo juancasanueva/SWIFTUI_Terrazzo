@@ -12,6 +12,17 @@ extension LayoutKind {
         }
     }
 
+    /// The title as text, for notices.
+    var name: String {
+        switch self {
+        case .grid: String(localized: "Grid")
+        case .columns: String(localized: "Columns")
+        case .rows: String(localized: "Rows")
+        case .side: String(localized: "Side")
+        case .scrolling: String(localized: "Scrolling")
+        }
+    }
+
     var symbol: String {
         switch self {
         case .grid: "square.grid.2x2"
