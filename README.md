@@ -60,10 +60,10 @@ Every shortcut can be changed or turned off in Settings → Keyboard, or in `sho
 | ⌃⌥P | Clean Space: put the active window on a plain background |
 | ⌃⌥R | Retile |
 | ⌃⌥⌘1–5 | Number of windows on this screen |
-| ⌃⌥⇧ ←→ | Scrolling layout: move the window into the next column, or out of its own |
-| ⌃⌥⇧] ⌃⌥⇧[ | Scrolling layout: move the column right / left |
+| ⌃⌥; ⌃⌥' | Scrolling layout: move the window into the column on the left / right, or out of its own |
+| ⌃⌥, ⌃⌥. | Scrolling layout: move the column left / right |
 | ⌃⌥W | Scrolling layout: change the column width: 1/3, 1/2, 2/3 |
-| ⌃⌥⇧W | Scrolling layout: make the column full width, or put it back |
+| ⌃⌥M | Scrolling layout: make the column full width, or put it back |
 
 Shortcuts follow a key's physical position, and they apply in every app while Terrazzo runs.
 

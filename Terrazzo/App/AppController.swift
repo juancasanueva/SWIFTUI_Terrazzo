@@ -524,7 +524,11 @@ final class AppController {
         var windows: [ObservedWindow] = []
         for record in records where record.isTileable && !record.isMinimized && !excluded.contains(record.bundleID) {
             if isParked(record.id, displays: displays) { continue }
-            guard var key = key(for: record, displays: displays) else { continue }
+            guard
+                var key = VirtualWorkspaces.observedKey(
+                    located: key(for: record, displays: displays), stored: state.key(of: record.id),
+                    isParked: hiddenWindows.contains(record.id), showing: showing)
+            else { continue }
             // Never seen before: a window restored from the Dock keeps its app and returns where it was.
             if state.apps[record.id] == nil, !state.userFloats.contains(record.id) {
                 key = working.destination(

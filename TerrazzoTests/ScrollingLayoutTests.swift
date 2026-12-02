@@ -294,9 +294,99 @@ struct ScrollingLayoutTests {
 
     @Test func columnShortcutsHaveDefaults() {
         let map = ShortcutMap()
-        #expect(map.combo(for: .consumeOrExpelLeft) == KeyCombo(key: .left, modifiers: [.control, .option, .shift]))
-        #expect(map.combo(for: .moveColumnRight) == KeyCombo(key: .rightBracket, modifiers: [.control, .option, .shift]))
+        #expect(map.combo(for: .consumeOrExpelLeft) == KeyCombo(key: .semicolon, modifiers: [.control, .option]))
+        #expect(map.combo(for: .consumeOrExpelRight) == KeyCombo(key: .quote, modifiers: [.control, .option]))
+        #expect(map.combo(for: .moveColumnLeft) == KeyCombo(key: .comma, modifiers: [.control, .option]))
+        #expect(map.combo(for: .moveColumnRight) == KeyCombo(key: .period, modifiers: [.control, .option]))
         #expect(map.combo(for: .cycleColumnWidth) == KeyCombo(key: .w, modifiers: [.control, .option]))
-        #expect(map.combo(for: .fullWidthColumn) == KeyCombo(key: .w, modifiers: [.control, .option, .shift]))
+        #expect(map.combo(for: .fullWidthColumn) == KeyCombo(key: .m, modifiers: [.control, .option]))
+    }
+
+    @Test(arguments: ShortcutPrefix.allCases)
+    func defaultShortcutsAreDistinctWithEveryPrefix(prefix: ShortcutPrefix) {
+        var map = ShortcutMap()
+        map.prefix = prefix
+        var seen: [KeyCombo: ShortcutAction] = [:]
+        var clashes: [String] = []
+        for action in ShortcutAction.allCases {
+            guard let combo = map.combo(for: action) else { continue }
+            if let other = seen[combo] { clashes.append("\(other.rawValue)=\(action.rawValue)") }
+            seen[combo] = action
+        }
+        #expect(clashes == [])
+    }
+
+    // MARK: Parking
+
+    @Test func aParkedColumnKeepsItsWorkspaceWhereverItsCornerLies() {
+        let elsewhere = WorkspaceKey(display: "A", space: 2)
+        let key = VirtualWorkspaces.observedKey(
+            located: elsewhere, stored: left, isParked: true, showing: [left, right])
+        #expect(key == left)
+        // Its corner may even be on a display whose Space it isn't on.
+        #expect(
+            VirtualWorkspaces.observedKey(located: nil, stored: left, isParked: true, showing: [left]) == left)
+    }
+
+    @Test func otherWindowsBelongWhereTheyAre() {
+        // Not parked: wherever it was moved.
+        #expect(
+            VirtualWorkspaces.observedKey(located: right, stored: left, isParked: false, showing: [left, right])
+                == right)
+        // Parked by a workspace that isn't showing: unchanged rules.
+        let hidden = WorkspaceKey(display: "L", space: 1, virtual: 2)
+        #expect(
+            VirtualWorkspaces.observedKey(located: left, stored: hidden, isParked: true, showing: [left]) == left)
+    }
+
+    // MARK: Probes from verification
+
+    private func context(width: CGFloat, gap: CGFloat) -> TilingContext {
+        var policy = TilingPolicy(gap: gap)
+        policy.kind = .scrolling
+        policy.kindIsChosen = true
+        return TilingContext(
+            screens: [ScreenGeometry(key: left, area: CGRect(x: 0, y: 25, width: width, height: 1000))],
+            policy: policy, minimumSize: { _ in .zero })
+    }
+
+    @Test(arguments: [CGFloat(1280), 1440, 1470, 1512, 1728, 1920, 2560, 3008, 3440])
+    func threeThirdsAllShowWithGaps(width: CGFloat) {
+        for gap in [CGFloat(0), 4, 6, 8, 10, 12, 16, 20] {
+            let ctx = context(width: width, gap: gap)
+            var state = filled([1, 2, 3], context: ctx)
+            for id in [WindowID(1), 2, 3] {
+                state.cycleWidth(of: id, context: ctx)
+                state.cycleWidth(of: id, context: ctx)
+            }
+            for focused in [WindowID(1), 2, 3] {
+                _ = state.reconcile(snapshot([1, 2, 3], focused: focused), context: ctx)
+                #expect(state.plan(context: ctx).parked == [])
+            }
+        }
+    }
+
+    @Test func newWindowGoesAfterAStackedFocusedColumn() {
+        var state = filled([1, 2, 3])
+        state.consumeOrExpel(2, direction: .left, context: context())
+        _ = state.reconcile(snapshot([1, 2, 3], focused: 1), context: context())
+        _ = state.reconcile(snapshot([1, 2, 3, 4], focused: 1), context: context())
+        #expect(columns(state) == [[1, 2], [4], [3]])
+    }
+
+    @Test func directionalFocusMovesWithinAColumn() {
+        var state = filled([1, 2, 3])
+        state.consumeOrExpel(2, direction: .left, context: context())
+        #expect(state.focusTarget(from: 1, direction: .down, context: context()) == 2)
+        #expect(state.focusTarget(from: 2, direction: .up, context: context()) == 1)
+        #expect(state.focusTarget(from: 1, direction: .right, context: context()) == 3)
+    }
+
+    @Test func leavingScrollingParksNothing() {
+        var state = filled([1, 2, 3, 4, 5, 6, 7])
+        state.setKind(.grid, on: left, context: context())
+        let plan = state.plan(context: context())
+        #expect(plan.parked == [])
+        #expect(Set(plan.placements.map(\.id)).union(state.workspaces[left]?.overflow ?? []) == Set(1...7))
     }
 }
