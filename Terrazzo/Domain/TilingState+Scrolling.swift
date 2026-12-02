@@ -9,6 +9,7 @@ extension TilingState {
         guard let key = key(of: id), isScrolling(key, context: context) else {
             return nudge(id, direction: direction, context: context)
         }
+        guard direction == .left || direction == .right else { return [] }
         consumeOrExpel(id, direction: direction, context: context)
         return []
     }

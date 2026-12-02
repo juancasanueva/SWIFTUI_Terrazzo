@@ -292,7 +292,7 @@ struct ScrollingLayoutTests {
         #expect(state == before)
     }
 
-    @Test func columnShortcutsHaveDefaults() {
+    @Test func columnShortcutDefaults() {
         let map = ShortcutMap()
         // Moving into a column rides on the resize arrows instead; these are left for anyone to assign.
         #expect(map.combo(for: .consumeOrExpelLeft) == nil)
@@ -326,6 +326,14 @@ struct ScrollingLayoutTests {
         #expect(columns(state) == [[1], [2, 3]])
         state.resizeOrMoveAcrossColumns(3, direction: .right, context: context())
         #expect(columns(state) == [[1], [2], [3]])
+    }
+
+    @Test func resizeArrowsAtTheEndOfTheStripLeaveALoneWindowAlone() {
+        var state = filled([1, 2])
+        let before = state
+        state.resizeOrMoveAcrossColumns(1, direction: .left, context: context(oneScreen: false))
+        state.resizeOrMoveAcrossColumns(2, direction: .right, context: context(oneScreen: false))
+        #expect(state == before)
     }
 
     @Test func upAndDownResizeArrowsDoNothingWhileScrolling() {
@@ -553,7 +561,7 @@ struct ScrollingLayoutTests {
     @Test func columnKeysWorkWhileAWorkspaceScrolls() {
         let map = ShortcutMap()
         #expect(map.active(scrollingShown: true) == map.active)
-        // Moving into a column has no keys of its own: the resize arrows do it.
+        // Moving into a column and moving a column have no keys of their own: the resize and swap arrows do it.
         let withKeys = columnActions.subtracting([
             .consumeOrExpelLeft, .consumeOrExpelRight, .moveColumnLeft, .moveColumnRight,
         ])

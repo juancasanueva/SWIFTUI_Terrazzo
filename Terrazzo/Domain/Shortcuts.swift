@@ -225,6 +225,13 @@ enum ShortcutConflict: Equatable, Sendable {
 struct ShortcutMap: Codable, Equatable, Sendable {
     static let off = "off"
 
+    /// Actions with no keys until the user assigns some. Bigger and smaller were replaced by the resize arrows.
+    /// In the scrolling layout the resize arrows move windows between columns and the swap arrows move
+    /// columns, so those commands need no keys of their own.
+    static let withoutDefaultKeys: Set<ShortcutAction> = [
+        .bigger, .smaller, .consumeOrExpelLeft, .consumeOrExpelRight, .moveColumnLeft, .moveColumnRight,
+    ]
+
     var enabled = true
     var prefix: ShortcutPrefix = .controlOption
     /// Action name to key combo, or `off`.
@@ -242,14 +249,7 @@ struct ShortcutMap: Codable, Equatable, Sendable {
         if let number = action.moveWorkspaceNumber, let key = ShortcutKey(rawValue: "\(number)") {
             return KeyCombo(key: key, modifiers: [.control, .shift])
         }
-        // Replaced by the arrows below; still available to anyone who assigns them keys. In the scrolling
-        // layout the resize arrows move windows between columns and the swap arrows move columns, so those
-        // commands need no keys of their own.
-        if [.bigger, .smaller, .consumeOrExpelLeft, .consumeOrExpelRight, .moveColumnLeft, .moveColumnRight]
-            .contains(action)
-        {
-            return nil
-        }
+        if Self.withoutDefaultKeys.contains(action) { return nil }
         let suffix = action.defaultSuffix
         if action.resizeDirection != nil {
             return KeyCombo(key: suffix.key, modifiers: [.control, .option])
