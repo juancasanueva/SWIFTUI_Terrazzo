@@ -208,7 +208,6 @@ struct WorkspaceLayoutsSection: View {
                 }
             }
             if let display {
-                WorkspaceLayoutHeader()
                 ForEach(controller.workspaceMap.workspaces(on: display.uuid), id: \.self) { number in
                     WorkspaceLayoutRow(controller: controller, key: controller.workspaceKey(number, on: display.uuid))
                 }
@@ -216,21 +215,6 @@ struct WorkspaceLayoutsSection: View {
         } header: {
             Text("Workspaces")
         }
-    }
-}
-
-/// Titles over the layout buttons and the window-count buttons of `WorkspaceLayoutRow`.
-struct WorkspaceLayoutHeader: View {
-    var body: some View {
-        HStack {
-            Color.clear.frame(width: WorkspaceLayoutRow.labelWidth, height: 1)
-            Text("Layout")
-            Spacer()
-            Text("Number of windows")
-        }
-        .font(.subheadline)
-        .foregroundStyle(.secondary)
-        .accessibilityHidden(true)
     }
 }
 
