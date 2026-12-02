@@ -50,6 +50,7 @@ final class OverlayCenter {
     private var curtains: [String: CurtainPanel] = [:]
     private var grips: [WindowID: GripPanel] = [:]
     private var dividers: [DividerID: DividerPanel] = [:]
+    private var edgeMarkers: [String: EdgeMarkerPanel] = [:]
     private var highlight: NSPanel?
     private var highlightLabel: NSTextField?
     private var noticePanel: NSPanel?
@@ -81,6 +82,8 @@ final class OverlayCenter {
         grips = [:]
         dividers.values.forEach { $0.remove() }
         dividers = [:]
+        edgeMarkers.values.forEach { $0.orderOut(nil) }
+        edgeMarkers = [:]
         hideDropHighlight()
     }
 
@@ -89,6 +92,31 @@ final class OverlayCenter {
         updateBorders(model)
         updateGrips(model, controller: controller)
         updateDividers(model, controller: controller)
+        updateEdgeMarkers(model, controller: controller)
+    }
+
+    // MARK: Edge markers
+
+    /// A marker on each side of a screen where scrolling-layout columns wait off screen.
+    private func updateEdgeMarkers(_ model: OverlayModel, controller: AppController) {
+        var seen: Set<String> = []
+        for screen in model.context.screens {
+            guard let waiting = model.state.waitingColumns(on: screen.key, context: model.context) else { continue }
+            for (side, count) in [(Direction.left, waiting.left), (.right, waiting.right)] where count > 0 {
+                let id = "\(screen.key.display)-\(side == .left ? "left" : "right")"
+                seen.insert(id)
+                let panel = edgeMarkers[id] ?? EdgeMarkerPanel()
+                edgeMarkers[id] = panel
+                let key = screen.key
+                panel.show(count: count, side: side, key: key, area: screen.area) { [weak controller] in
+                    controller?.scrollStrip(on: key, toward: side)
+                }
+            }
+        }
+        for (id, panel) in edgeMarkers where !seen.contains(id) {
+            panel.orderOut(nil)
+            edgeMarkers[id] = nil
+        }
     }
 
     // MARK: Borders

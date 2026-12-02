@@ -1,5 +1,11 @@
 import CoreGraphics
 
+/// How many scrolling-layout columns wait off screen on each side of a workspace.
+struct WaitingColumns: Equatable, Sendable {
+    var left: Int
+    var right: Int
+}
+
 /// Commands of the scrolling layout. Each acts on the column of a window, and does nothing in other layouts.
 extension TilingState {
     /// The resize arrows. Scrolling columns take their widths from presets, so there the left and right
@@ -101,6 +107,38 @@ extension TilingState {
         let full = !workspace.tiles[columns[column].lowerBound].isFullWidth
         for index in columns[column] { workspace.tiles[index].isFullWidth = full }
         workspaces[key] = workspace
+    }
+
+    /// Columns waiting off screen on each side, or nil when the workspace isn't showing a scrolling strip:
+    /// another layout, Focus mode or Clean Space.
+    func waitingColumns(on key: WorkspaceKey, context: TilingContext) -> WaitingColumns? {
+        guard let strip = stripLayout(on: key, context: context), let workspace = workspaces[key],
+            workspace.zoomed == nil, workspace.cleanSet == nil
+        else { return nil }
+        let columns = ScrollingStrip.columns(workspace.tiles)
+        let shown = columns.indices.filter { !strip.offScreen.contains(columns[$0].lowerBound) }
+        guard let first = shown.first, let last = shown.last else { return nil }
+        return WaitingColumns(left: first, right: columns.count - 1 - last)
+    }
+
+    /// The window to focus to scroll one column toward a side: the top window of the nearest column waiting there.
+    func nearestWaitingWindow(on key: WorkspaceKey, side: Direction, context: TilingContext) -> WindowID? {
+        guard let waiting = waitingColumns(on: key, context: context), let workspace = workspaces[key] else {
+            return nil
+        }
+        let columns = ScrollingStrip.columns(workspace.tiles)
+        let index: Int
+        switch side {
+        case .left:
+            guard waiting.left > 0 else { return nil }
+            index = waiting.left - 1
+        case .right:
+            guard waiting.right > 0 else { return nil }
+            index = columns.count - waiting.right
+        case .up, .down:
+            return nil
+        }
+        return workspace.tiles[columns[index].lowerBound].windows.first
     }
 
     /// The workspace, tile and column of a window shown in the scrolling layout.

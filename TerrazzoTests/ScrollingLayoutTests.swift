@@ -625,5 +625,48 @@ struct ScrollingLayoutTests {
         var copy = state
         return copy.plan(context: ctx)
     }
+
+    // MARK: Edge markers
+
+    @Test func waitingColumnsAreCountedOnEachSide() {
+        var state = filled([1, 2, 3, 4, 5])
+        _ = state.reconcile(snapshot([1, 2, 3, 4, 5], focused: 3), context: context())
+        _ = state.plan(context: context())
+        // The view moved just enough to show 3: columns 2 and 3 show, 1 waits left, 4 and 5 wait right.
+        #expect(state.waitingColumns(on: left, context: context()) == WaitingColumns(left: 1, right: 2))
+        #expect(state.nearestWaitingWindow(on: left, side: .left, context: context()) == 1)
+        #expect(state.nearestWaitingWindow(on: left, side: .right, context: context()) == 4)
+    }
+
+    @Test func aStripThatFitsHasNothingWaiting() {
+        let state = filled([1, 2])
+        #expect(state.waitingColumns(on: left, context: context()) == WaitingColumns(left: 0, right: 0))
+        #expect(state.nearestWaitingWindow(on: left, side: .right, context: context()) == nil)
+    }
+
+    @Test func aWaitingColumnIsReachedByItsTopWindow() {
+        var state = filled([1, 2, 3, 4])
+        state.consumeOrExpel(4, direction: .left, context: context())
+        _ = state.reconcile(snapshot([1, 2, 3, 4], focused: 1), context: context())
+        _ = state.plan(context: context())
+        #expect(state.waitingColumns(on: left, context: context()) == WaitingColumns(left: 0, right: 1))
+        #expect(state.nearestWaitingWindow(on: left, side: .right, context: context()) == 3)
+    }
+
+    @Test func nothingWaitsInOtherLayoutsOrWhileZoomed() {
+        var policy = TilingPolicy(gap: 0)
+        policy.count = 3
+        let grid = TilingContext(
+            screens: [ScreenGeometry(key: left, area: leftArea)], policy: policy, minimumSize: { _ in .zero })
+        var state = TilingState()
+        for count in 1...3 {
+            _ = state.reconcile(snapshot(Array([WindowID(1), 2, 3][0..<count])), context: grid)
+        }
+        #expect(state.waitingColumns(on: left, context: grid) == nil)
+
+        var scrolling = filled([1, 2, 3])
+        scrolling.toggleZoom(3, context: context())
+        #expect(scrolling.waitingColumns(on: left, context: context()) == nil)
+    }
 }
 
