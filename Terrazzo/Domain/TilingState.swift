@@ -377,6 +377,11 @@ struct TilingState: Equatable {
         return max(1, min(workspace.count ?? context.policy.count, cap))
     }
 
+    /// True while any workspace on screen uses the scrolling layout.
+    func showsScrolling(context: TilingContext) -> Bool {
+        context.screens.contains { isScrolling($0.key, context: context) }
+    }
+
     func isScrolling(_ key: WorkspaceKey, context: TilingContext) -> Bool {
         guard let area = area(of: key, context: context) else { return false }
         return resolvedKind(workspaces[key] ?? Workspace(), area: area, policy: context.policy) == .scrolling

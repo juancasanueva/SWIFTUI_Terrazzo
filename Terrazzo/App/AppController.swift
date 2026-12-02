@@ -96,6 +96,8 @@ final class AppController {
 
     /// Windows parked in a corner because their workspace isn't showing.
     @ObservationIgnored private var hiddenWindows: Set<WindowID> = []
+    /// Whether the column shortcuts of the scrolling layout are registered.
+    @ObservationIgnored private var scrollingShown = false
     @ObservationIgnored private var lastWorkspaceSwitch = Date.distantPast
     @ObservationIgnored private var emptyFocus = EmptyWorkspaceFocus()
     @ObservationIgnored private var working = WorkingWorkspace()
@@ -243,7 +245,16 @@ final class AppController {
 
     func registerHotKeys() {
         guard isOperating else { return }
-        hotKeysFailed = !hotKeys.register(shortcuts.active).isEmpty
+        hotKeysFailed = !hotKeys.register(shortcuts.active(scrollingShown: scrollingShown)).isEmpty
+    }
+
+    /// Takes the column keys of the scrolling layout when a scrolling workspace comes on screen, and gives
+    /// them back to apps when none is left.
+    private func updateScrollingHotKeys(context: TilingContext) {
+        let shown = state.showsScrolling(context: context)
+        guard shown != scrollingShown else { return }
+        scrollingShown = shown
+        registerHotKeys()
     }
 
     func finishSetup() {
@@ -921,6 +932,7 @@ final class AppController {
             return moved + apply(context: context, depth: depth + 1)
         }
         updateOverlays(context: context)
+        updateScrollingHotKeys(context: context)
         revision &+= 1
         scheduleLayoutSave()
         publishWorkspaces(displays: Displays.current())

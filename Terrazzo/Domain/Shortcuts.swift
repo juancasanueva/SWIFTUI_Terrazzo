@@ -208,6 +208,16 @@ enum ShortcutAction: String, CaseIterable, Codable, Sendable {
     }
 
     var isTabView: Bool { self == .tabView || self == .tabViewBackward }
+
+    /// Commands of the scrolling layout's columns. Their keys are taken only while a workspace on screen
+    /// scrolls, so they reach apps the rest of the time.
+    var isScrollingColumn: Bool {
+        switch self {
+        case .consumeOrExpelLeft, .consumeOrExpelRight, .moveColumnLeft, .moveColumnRight, .cycleColumnWidth,
+            .fullWidthColumn: true
+        default: false
+        }
+    }
 }
 
 enum ShortcutConflict: Equatable, Sendable {
@@ -293,6 +303,11 @@ struct ShortcutMap: Codable, Equatable, Sendable {
             if let combo = combo(for: action) { result[action] = combo }
         }
         return result
+    }
+
+    /// The shortcuts to register now: the column commands only while a workspace on screen scrolls.
+    func active(scrollingShown: Bool) -> [ShortcutAction: KeyCombo] {
+        scrollingShown ? active : active.filter { !$0.key.isScrollingColumn }
     }
 
     mutating func reset(_ action: ShortcutAction) {

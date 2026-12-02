@@ -440,5 +440,44 @@ struct ScrollingLayoutTests {
             }
         }
     }
+
+    // MARK: Hotkeys
+
+    private let columnActions: Set<ShortcutAction> = [
+        .consumeOrExpelLeft, .consumeOrExpelRight, .moveColumnLeft, .moveColumnRight, .cycleColumnWidth,
+        .fullWidthColumn,
+    ]
+
+    @Test func columnKeysReachAppsWhileNoWorkspaceScrolls() {
+        let map = ShortcutMap()
+        let active = map.active(scrollingShown: false)
+        #expect(columnActions.isDisjoint(with: active.keys))
+        // Every other shortcut is registered as before.
+        #expect(Set(active.keys) == Set(map.active.keys).subtracting(columnActions))
+    }
+
+    @Test func columnKeysWorkWhileAWorkspaceScrolls() {
+        let map = ShortcutMap()
+        #expect(map.active(scrollingShown: true) == map.active)
+        #expect(columnActions.isSubset(of: map.active(scrollingShown: true).keys))
+    }
+
+    @Test func disabledShortcutsStayOffWhileScrolling() {
+        var map = ShortcutMap()
+        map.enabled = false
+        #expect(map.active(scrollingShown: true).isEmpty)
+    }
+
+    @Test func anyShowingScrollingWorkspaceCounts() {
+        var policy = TilingPolicy(gap: 0)
+        policy.kind = .grid
+        let ctx = TilingContext(
+            screens: [ScreenGeometry(key: left, area: leftArea), ScreenGeometry(key: right, area: rightArea)],
+            policy: policy, minimumSize: { _ in .zero })
+        var state = TilingState()
+        #expect(!state.showsScrolling(context: ctx))
+        state.setKind(.scrolling, on: right, context: ctx)
+        #expect(state.showsScrolling(context: ctx))
+    }
 }
 

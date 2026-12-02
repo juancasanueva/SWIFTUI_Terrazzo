@@ -65,6 +65,8 @@ Every shortcut can be changed or turned off in Settings → Keyboard, or in `sho
 | ⌃⌥W | Scrolling layout: change the column width: 1/3, 1/2, 2/3 |
 | ⌃⌥M | Scrolling layout: make the column full width, or put it back |
 
+The Scrolling layout's keys are taken only while a workspace on screen uses that layout; the rest of the time they reach your apps.
+
 Shortcuts follow a key's physical position, and they apply in every app while Terrazzo runs.
 
 **Conflicts to expect:**
