@@ -1160,7 +1160,7 @@ final class AppController {
         let kind = state.cycleLayout(on: key, context: context())
         saveScreenPreferences(key)
         apply()
-        overlays.showNotice(kind.name)
+        overlays.showNotice(kind.name, large: true)
     }
 
     func resetSizes(on key: WorkspaceKey) {

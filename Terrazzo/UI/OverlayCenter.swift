@@ -315,11 +315,16 @@ final class OverlayCenter {
 
     // MARK: Notices
 
-    func showNotice(_ text: String) {
+    /// A short message at the top of the screen under the pointer. `large` is for a single word read at a glance,
+    /// like a layout's name.
+    func showNotice(_ text: String, large: Bool = false) {
         guard let display = Displays.display(containing: Displays.pointerLocation(), in: Displays.current()) else {
             return
         }
-        let size = CGSize(width: min(640, CGFloat(text.count) * 9 + 48), height: 40)
+        let size =
+            large
+            ? CGSize(width: min(640, CGFloat(text.count) * 18 + 80), height: 64)
+            : CGSize(width: min(640, CGFloat(text.count) * 9 + 48), height: 40)
         let frame = CGRect(
             x: display.visibleFrame.midX - size.width / 2, y: display.visibleFrame.maxY - size.height - 32,
             width: size.width, height: size.height)
@@ -345,6 +350,7 @@ final class OverlayCenter {
             noticeLabel = label
         }
         noticeLabel?.stringValue = text
+        noticeLabel?.font = .systemFont(ofSize: large ? 28 : 13, weight: large ? .semibold : .medium)
         panel.setFrame(Displays.toAppKit(frame), display: true)
         panel.orderFrontRegardless()
         noticeTimer?.invalidate()
