@@ -59,8 +59,10 @@ enum ScrollingStrip {
         tiles: [Tile], focusedTile: Int, previousFirst: Int, area: CGRect, gap: CGFloat
     ) -> Layout {
         let columns = columns(tiles)
+        // A column alone fills the screen, unless it was given a width of its own.
+        let lone = columns.count == 1 && tiles[0].width == nil
         let widths = columns.map { column in
-            width(tiles[column.lowerBound].shownWidth, available: area.width, gap: gap)
+            width(lone ? 1 : tiles[column.lowerBound].shownWidth, available: area.width, gap: gap)
         }
         let focusedColumn = columns.firstIndex { $0.contains(focusedTile) } ?? 0
         let first = firstVisible(
