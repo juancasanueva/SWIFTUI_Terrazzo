@@ -198,7 +198,7 @@ struct InterfaceSmokeTests {
 
     @Test func everyShortcutHasKeysAndAUniqueDefault() {
         let map = ShortcutMap()
-        let unassigned: Set<ShortcutAction> = [.bigger, .smaller]
+        let unassigned: Set<ShortcutAction> = [.bigger, .smaller, .consumeOrExpelLeft, .consumeOrExpelRight]
         let combos = ShortcutAction.allCases.filter { !unassigned.contains($0) }.compactMap { map.combo(for: $0) }
         #expect(combos.count == ShortcutAction.allCases.count - unassigned.count)
         #expect(Set(combos).count == combos.count)

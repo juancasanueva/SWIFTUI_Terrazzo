@@ -145,8 +145,6 @@ enum ShortcutAction: String, CaseIterable, Codable, Sendable {
         case .cleanSpace: (.p, [])
         case .retile: (.r, [])
         // No Shift: with the ⌃⇧ prefix it would land on swapping and on next and previous window.
-        case .consumeOrExpelLeft: (.semicolon, [])
-        case .consumeOrExpelRight: (.quote, [])
         case .moveColumnLeft: (.comma, [])
         case .moveColumnRight: (.period, [])
         case .cycleColumnWidth: (.w, [])
@@ -246,8 +244,9 @@ struct ShortcutMap: Codable, Equatable, Sendable {
         if let number = action.moveWorkspaceNumber, let key = ShortcutKey(rawValue: "\(number)") {
             return KeyCombo(key: key, modifiers: [.control, .shift])
         }
-        // Replaced by the arrows below; still available to anyone who assigns them keys.
-        if action == .bigger || action == .smaller { return nil }
+        // Replaced by the arrows below; still available to anyone who assigns them keys. In the scrolling
+        // layout the resize arrows move windows between columns, so those commands need no keys of their own.
+        if [.bigger, .smaller, .consumeOrExpelLeft, .consumeOrExpelRight].contains(action) { return nil }
         let suffix = action.defaultSuffix
         if action.resizeDirection != nil {
             return KeyCombo(key: suffix.key, modifiers: [.control, .option])

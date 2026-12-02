@@ -294,8 +294,9 @@ struct ScrollingLayoutTests {
 
     @Test func columnShortcutsHaveDefaults() {
         let map = ShortcutMap()
-        #expect(map.combo(for: .consumeOrExpelLeft) == KeyCombo(key: .semicolon, modifiers: [.control, .option]))
-        #expect(map.combo(for: .consumeOrExpelRight) == KeyCombo(key: .quote, modifiers: [.control, .option]))
+        // Moving into a column rides on the resize arrows instead; these are left for anyone to assign.
+        #expect(map.combo(for: .consumeOrExpelLeft) == nil)
+        #expect(map.combo(for: .consumeOrExpelRight) == nil)
         #expect(map.combo(for: .moveColumnLeft) == KeyCombo(key: .comma, modifiers: [.control, .option]))
         #expect(map.combo(for: .moveColumnRight) == KeyCombo(key: .period, modifiers: [.control, .option]))
         #expect(map.combo(for: .cycleColumnWidth) == KeyCombo(key: .w, modifiers: [.control, .option]))
@@ -314,6 +315,46 @@ struct ScrollingLayoutTests {
             seen[combo] = action
         }
         #expect(clashes == [])
+    }
+
+    // MARK: Resize arrows
+
+    @Test func resizeArrowsMoveWindowsBetweenColumnsWhileScrolling() {
+        var state = filled([1, 2, 3])
+        state.resizeOrMoveAcrossColumns(3, direction: .left, context: context())
+        #expect(columns(state) == [[1], [2, 3]])
+        state.resizeOrMoveAcrossColumns(3, direction: .right, context: context())
+        #expect(columns(state) == [[1], [2], [3]])
+    }
+
+    @Test func upAndDownResizeArrowsDoNothingWhileScrolling() {
+        var state = filled([1, 2, 3])
+        state.consumeOrExpel(3, direction: .left, context: context())
+        let before = state
+        state.resizeOrMoveAcrossColumns(3, direction: .up, context: context())
+        state.resizeOrMoveAcrossColumns(2, direction: .down, context: context())
+        #expect(state == before)
+    }
+
+    @Test func resizeArrowsStillResizeInOtherLayouts() {
+        var policy = TilingPolicy(gap: 0)
+        policy.count = 3
+        let grid = TilingContext(
+            screens: [ScreenGeometry(key: left, area: leftArea)], policy: policy, minimumSize: { _ in .zero })
+        var state = TilingState()
+        for count in 1...3 {
+            _ = state.reconcile(snapshot(Array([WindowID(1), 2, 3][0..<count])), context: grid)
+        }
+        for direction in [Direction.left, .right, .up, .down] {
+            var resized = state
+            var expected = state
+            let notices = resized.resizeOrMoveAcrossColumns(1, direction: direction, context: grid)
+            #expect(notices == expected.nudge(1, direction: direction, context: grid))
+            #expect(resized == expected)
+        }
+        var moved = state
+        moved.resizeOrMoveAcrossColumns(1, direction: .right, context: grid)
+        #expect(moved.workspaces[left]?.overrides != state.workspaces[left]?.overrides)
     }
 
     // MARK: Parking
@@ -459,7 +500,9 @@ struct ScrollingLayoutTests {
     @Test func columnKeysWorkWhileAWorkspaceScrolls() {
         let map = ShortcutMap()
         #expect(map.active(scrollingShown: true) == map.active)
-        #expect(columnActions.isSubset(of: map.active(scrollingShown: true).keys))
+        // Moving into a column has no keys of its own: the resize arrows do it.
+        let withKeys = columnActions.subtracting([.consumeOrExpelLeft, .consumeOrExpelRight])
+        #expect(withKeys.isSubset(of: map.active(scrollingShown: true).keys))
     }
 
     @Test func disabledShortcutsStayOffWhileScrolling() {

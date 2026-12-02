@@ -45,9 +45,9 @@ struct ScrollingHotKeyTests {
         let off = map.active(scrollingShown: false)
         #expect(map.active(scrollingShown: true) == all)
         #expect(off == all.filter { !$0.key.isScrollingColumn })
+        // Moving into a column has no default keys: it rides on the resize arrows.
         #expect(Set(all.keys).subtracting(off.keys) == [
-            .consumeOrExpelLeft, .consumeOrExpelRight, .moveColumnLeft, .moveColumnRight, .cycleColumnWidth,
-            .fullWidthColumn,
+            .moveColumnLeft, .moveColumnRight, .cycleColumnWidth, .fullWidthColumn,
         ])
         #expect(ShortcutAction.allCases.filter(\.isScrollingColumn).count == 6)
     }

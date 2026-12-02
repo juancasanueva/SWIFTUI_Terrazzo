@@ -1034,7 +1034,7 @@ final class AppController {
         }
         if let direction = action.resizeDirection {
             guard let id = shownFocusedWindow(), let key = state.key(of: id) else { return }
-            show(state.nudge(id, direction: direction, context: context()))
+            show(state.resizeOrMoveAcrossColumns(id, direction: direction, context: context()))
             saveScreenPreferences(key)
             apply()
             return

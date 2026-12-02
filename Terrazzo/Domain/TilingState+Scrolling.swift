@@ -2,6 +2,17 @@ import CoreGraphics
 
 /// Commands of the scrolling layout. Each acts on the column of a window, and does nothing in other layouts.
 extension TilingState {
+    /// The resize arrows. Scrolling columns take their widths from presets, so there the left and right
+    /// arrows move the window into the neighboring column, or out of its own, and up and down do nothing.
+    @discardableResult
+    mutating func resizeOrMoveAcrossColumns(_ id: WindowID, direction: Direction, context: TilingContext) -> [Notice] {
+        guard let key = key(of: id), isScrolling(key, context: context) else {
+            return nudge(id, direction: direction, context: context)
+        }
+        consumeOrExpel(id, direction: direction, context: context)
+        return []
+    }
+
     /// Moves a window that has a column to itself into the neighboring column, at the bottom. A window that
     /// shares its column moves out into a column of its own on that side instead.
     mutating func consumeOrExpel(_ id: WindowID, direction: Direction, context: TilingContext) {
