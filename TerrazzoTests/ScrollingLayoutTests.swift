@@ -585,5 +585,45 @@ struct ScrollingLayoutTests {
         state.setKind(.scrolling, on: right, context: ctx)
         #expect(state.showsScrolling(context: ctx))
     }
+
+    // MARK: A lone column
+
+    @Test func aLoneWindowFillsTheScreen() {
+        let state = filled([1], context: context(gap: 8))
+        #expect(frames(peek(state, context(gap: 8)))[1] == CGRect(x: 8, y: 8, width: 1904, height: 1064))
+    }
+
+    @Test func aSecondWindowSharesTheScreenInHalves() {
+        let state = filled([1, 2])
+        let plan = peek(state, context())
+        #expect(frames(plan)[1] == CGRect(x: 0, y: 0, width: 960, height: 1080))
+        #expect(frames(plan)[2] == CGRect(x: 960, y: 0, width: 960, height: 1080))
+        #expect(plan.parked == [])
+    }
+
+    @Test func closingBackToOneWindowFillsTheScreenAgain() {
+        var state = filled([1, 2])
+        _ = state.reconcile(snapshot([2], focused: 2), context: context())
+        #expect(frames(peek(state, context()))[2] == CGRect(x: 0, y: 0, width: 1920, height: 1080))
+    }
+
+    @Test func aLoneColumnKeepsTheWidthYouGaveIt() {
+        var state = filled([1])
+        state.cycleWidth(of: 1, context: context())
+        #expect(frames(peek(state, context()))[1] == CGRect(x: 0, y: 0, width: 1280, height: 1080))
+    }
+
+    @Test func aLoneColumnOfSeveralWindowsFillsTheScreen() {
+        var state = filled([1, 2])
+        state.consumeOrExpel(2, direction: .left, context: context())
+        let placed = frames(peek(state, context()))
+        #expect(placed[1] == CGRect(x: 0, y: 0, width: 1920, height: 540))
+        #expect(placed[2] == CGRect(x: 0, y: 540, width: 1920, height: 540))
+    }
+
+    private func peek(_ state: TilingState, _ ctx: TilingContext) -> Plan {
+        var copy = state
+        return copy.plan(context: ctx)
+    }
 }
 
