@@ -184,4 +184,90 @@ struct DwindleLayoutTests {
         #expect(tiles(state) == [[2, 1]])
         #expect(frames(&state)[1] == leftArea)
     }
+
+    // MARK: Commands
+
+    @Test func toggleSplitTurnsTheSplitHoldingTheWindow() {
+        var state = filled([1, 2])
+        state.toggleSplit(of: 1, context: context())
+        var placed = frames(&state)
+        #expect(placed[1] == CGRect(x: 0, y: 0, width: 1920, height: 540))
+        #expect(placed[2] == CGRect(x: 0, y: 540, width: 1920, height: 540))
+        state.toggleSplit(of: 2, context: context())
+        placed = frames(&state)
+        #expect(placed[1] == CGRect(x: 0, y: 0, width: 960, height: 1080))
+
+        state = filled([1, 2, 3])
+        state.toggleSplit(of: 3, context: context())
+        placed = frames(&state)
+        #expect(placed[1] == CGRect(x: 0, y: 0, width: 960, height: 1080))
+        #expect(placed[2] == CGRect(x: 960, y: 0, width: 480, height: 1080))
+        #expect(placed[3] == CGRect(x: 1440, y: 0, width: 480, height: 1080))
+    }
+
+    @Test func swapSplitExchangesTheSidesOfTheSplitHoldingTheWindow() {
+        var state = filled([1, 2, 3])
+        state.swapSplit(of: 1, context: context())
+        #expect(tiles(state) == [[2], [3], [1]])
+        // The focused window, 3, keeps the focus at its new place.
+        #expect(state.workspaces[left]?.activeTile == 1)
+        var placed = frames(&state)
+        #expect(placed[2] == CGRect(x: 0, y: 0, width: 960, height: 540))
+        #expect(placed[3] == CGRect(x: 0, y: 540, width: 960, height: 540))
+        #expect(placed[1] == CGRect(x: 960, y: 0, width: 960, height: 1080))
+
+        state = filled([1, 2, 3])
+        state.swapSplit(of: 3, context: context())
+        #expect(tiles(state) == [[1], [3], [2]])
+        placed = frames(&state)
+        #expect(placed[3] == CGRect(x: 960, y: 0, width: 960, height: 540))
+        #expect(placed[2] == CGRect(x: 960, y: 540, width: 960, height: 540))
+    }
+
+    @Test func splitCommandsChangeNothingForALoneWindowOrAnotherLayout() {
+        var state = filled([1])
+        state.toggleSplit(of: 1, context: context())
+        state.swapSplit(of: 1, context: context())
+        #expect(frames(&state)[1] == leftArea)
+
+        var grid = context()
+        grid.policy.kind = .grid
+        state = filled([1, 2, 3], context: grid)
+        let before = state
+        state.toggleSplit(of: 1, context: grid)
+        state.swapSplit(of: 1, context: grid)
+        #expect(state == before)
+    }
+
+    // MARK: Hotkeys
+
+    @Test func splitKeysDefaultToJAndS() {
+        let map = ShortcutMap()
+        #expect(map.combo(for: .toggleSplit) == KeyCombo(key: .j, modifiers: [.control, .option]))
+        #expect(map.combo(for: .swapSplit) == KeyCombo(key: .s, modifiers: [.control, .option]))
+    }
+
+    @Test(arguments: [false, true])
+    func splitKeysAreTakenOnlyWhileDwindleShows(scrolling: Bool) {
+        let map = ShortcutMap()
+        let split: Set<ShortcutAction> = [.toggleSplit, .swapSplit]
+        #expect(ShortcutAction.allCases.filter(\.isDwindleSplit).count == 2)
+        let without = map.active(scrollingShown: scrolling, dwindleShown: false)
+        let with = map.active(scrollingShown: scrolling, dwindleShown: true)
+        #expect(split.isDisjoint(with: without.keys))
+        #expect(Set(with.keys).subtracting(without.keys) == split)
+        // The scrolling column keys follow the scrolling layout alone, as before.
+        #expect(with.keys.contains(.cycleColumnWidth) == scrolling)
+    }
+
+    @Test func anyShowingDwindleWorkspaceCounts() {
+        var grid = context(oneScreen: false)
+        grid.policy.kind = .grid
+        var state = TilingState()
+        #expect(!state.showsDwindle(context: grid))
+        state.setKind(.dwindle, on: right, context: grid)
+        #expect(state.showsDwindle(context: grid))
+        // Default layout Dwindle with no windows at all.
+        #expect(TilingState().showsDwindle(context: context()))
+    }
 }

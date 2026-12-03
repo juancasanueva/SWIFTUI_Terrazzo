@@ -98,6 +98,8 @@ final class AppController {
     @ObservationIgnored private var hiddenWindows: Set<WindowID> = []
     /// Whether the column shortcuts of the scrolling layout are registered.
     @ObservationIgnored private var scrollingShown = false
+    /// Whether the split shortcuts of the dwindle layout are registered.
+    @ObservationIgnored private var dwindleShown = false
     @ObservationIgnored private var lastWorkspaceSwitch = Date.distantPast
     @ObservationIgnored private var emptyFocus = EmptyWorkspaceFocus()
     @ObservationIgnored private var working = WorkingWorkspace()
@@ -254,15 +256,18 @@ final class AppController {
 
     func registerHotKeys() {
         guard isOperating else { return }
-        hotKeysFailed = !hotKeys.register(shortcuts.active(scrollingShown: scrollingShown)).isEmpty
+        hotKeysFailed = !hotKeys.register(
+            shortcuts.active(scrollingShown: scrollingShown, dwindleShown: dwindleShown)).isEmpty
     }
 
-    /// Takes the column keys of the scrolling layout when a scrolling workspace comes on screen, and gives
-    /// them back to apps when none is left.
-    private func updateScrollingHotKeys(context: TilingContext) {
-        let shown = state.showsScrolling(context: context)
-        guard shown != scrollingShown else { return }
-        scrollingShown = shown
+    /// Takes the column keys of the scrolling layout, or the split keys of the dwindle layout, when a workspace
+    /// using that layout comes on screen, and gives them back to apps when none is left.
+    private func updateLayoutHotKeys(context: TilingContext) {
+        let scrolling = state.showsScrolling(context: context)
+        let dwindle = state.showsDwindle(context: context)
+        guard scrolling != scrollingShown || dwindle != dwindleShown else { return }
+        scrollingShown = scrolling
+        dwindleShown = dwindle
         registerHotKeys()
     }
 
@@ -959,7 +964,7 @@ final class AppController {
             return moved + apply(context: context, depth: depth + 1)
         }
         updateOverlays(context: context)
-        updateScrollingHotKeys(context: context)
+        updateLayoutHotKeys(context: context)
         revision &+= 1
         scheduleLayoutSave()
         publishWorkspaces(displays: Displays.current())
@@ -1215,6 +1220,8 @@ final class AppController {
         case .moveColumnRight: state.moveColumn(of: id, direction: .right, context: context)
         case .cycleColumnWidth: state.cycleWidth(of: id, context: context)
         case .fullWidthColumn: state.toggleFullWidth(of: id, context: context)
+        case .toggleSplit: state.toggleSplit(of: id, context: context)
+        case .swapSplit: state.swapSplit(of: id, context: context)
         default: return
         }
         apply(context: context)

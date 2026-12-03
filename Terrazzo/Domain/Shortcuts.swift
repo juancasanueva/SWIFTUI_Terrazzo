@@ -109,6 +109,7 @@ enum ShortcutAction: String, CaseIterable, Codable, Sendable {
     case bigger, smaller, resetSizes
     case float, alwaysFloat, focus, noPeek, cleanSpace, retile, cycleLayout
     case consumeOrExpelLeft, consumeOrExpelRight, moveColumnLeft, moveColumnRight, cycleColumnWidth, fullWidthColumn
+    case toggleSplit, swapSplit
     case tile1, tile2, tile3, tile4, tile5
     case workspace1, workspace2, workspace3, workspace4, workspace5, workspace6, workspace7, workspace8, workspace9
     case moveToWorkspace1, moveToWorkspace2, moveToWorkspace3, moveToWorkspace4, moveToWorkspace5
@@ -148,6 +149,8 @@ enum ShortcutAction: String, CaseIterable, Codable, Sendable {
         // No Shift: with the ⌃⇧ prefix it would land on swapping and on next and previous window.
         case .cycleColumnWidth: (.w, [])
         case .fullWidthColumn: (.m, [])
+        case .toggleSplit: (.j, [])
+        case .swapSplit: (.s, [])
         case .tile1: (.n1, .command)
         case .tile2: (.n2, .command)
         case .tile3: (.n3, .command)
@@ -215,6 +218,10 @@ enum ShortcutAction: String, CaseIterable, Codable, Sendable {
         default: false
         }
     }
+
+    /// Commands of the dwindle layout's splits. Their keys are taken only while a workspace on screen uses
+    /// that layout.
+    var isDwindleSplit: Bool { self == .toggleSplit || self == .swapSplit }
 }
 
 enum ShortcutConflict: Equatable, Sendable {
@@ -311,9 +318,12 @@ struct ShortcutMap: Codable, Equatable, Sendable {
         return result
     }
 
-    /// The shortcuts to register now: the column commands only while a workspace on screen scrolls.
-    func active(scrollingShown: Bool) -> [ShortcutAction: KeyCombo] {
-        scrollingShown ? active : active.filter { !$0.key.isScrollingColumn }
+    /// The shortcuts to register now: the column commands only while a workspace on screen scrolls, and the
+    /// split commands only while one dwindles.
+    func active(scrollingShown: Bool, dwindleShown: Bool) -> [ShortcutAction: KeyCombo] {
+        active.filter { action, _ in
+            (scrollingShown || !action.isScrollingColumn) && (dwindleShown || !action.isDwindleSplit)
+        }
     }
 
     mutating func reset(_ action: ShortcutAction) {

@@ -555,7 +555,7 @@ struct ScrollingLayoutTests {
 
     @Test func columnKeysReachAppsWhileNoWorkspaceScrolls() {
         let map = ShortcutMap()
-        let active = map.active(scrollingShown: false)
+        let active = map.active(scrollingShown: false, dwindleShown: true)
         #expect(columnActions.isDisjoint(with: active.keys))
         // Every other shortcut is registered as before.
         #expect(Set(active.keys) == Set(map.active.keys).subtracting(columnActions))
@@ -563,18 +563,18 @@ struct ScrollingLayoutTests {
 
     @Test func columnKeysWorkWhileAWorkspaceScrolls() {
         let map = ShortcutMap()
-        #expect(map.active(scrollingShown: true) == map.active)
+        #expect(map.active(scrollingShown: true, dwindleShown: true) == map.active)
         // Moving into a column and moving a column have no keys of their own: the resize and swap arrows do it.
         let withKeys = columnActions.subtracting([
             .consumeOrExpelLeft, .consumeOrExpelRight, .moveColumnLeft, .moveColumnRight,
         ])
-        #expect(withKeys.isSubset(of: map.active(scrollingShown: true).keys))
+        #expect(withKeys.isSubset(of: map.active(scrollingShown: true, dwindleShown: true).keys))
     }
 
     @Test func disabledShortcutsStayOffWhileScrolling() {
         var map = ShortcutMap()
         map.enabled = false
-        #expect(map.active(scrollingShown: true).isEmpty)
+        #expect(map.active(scrollingShown: true, dwindleShown: true).isEmpty)
     }
 
     @Test func anyShowingScrollingWorkspaceCounts() {

@@ -469,6 +469,8 @@ extension ShortcutAction {
         case .moveColumnRight: "Scrolling: move the column right"
         case .cycleColumnWidth: "Scrolling: change the column width"
         case .fullWidthColumn: "Scrolling: make the column full width, or restore it"
+        case .toggleSplit: "Dwindle: turn the split side by side or one above the other"
+        case .swapSplit: "Dwindle: swap the two sides of the split"
         default: ""
         }
     }
