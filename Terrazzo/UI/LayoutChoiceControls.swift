@@ -36,9 +36,9 @@ struct LayoutChoiceControls: View {
         }
     }
 
-    /// The scrolling layout has no window limit, so it shows no counts.
+    /// The scrolling and dwindle layouts have no window limit, so they show no counts.
     @ViewBuilder private var counts: some View {
-        if choice.kind != .scrolling {
+        if choice.kind != .scrolling, choice.kind != .dwindle {
             ForEach(1...(choice.maxCount == 5 ? 5 : 4), id: \.self) { count in
                 Button("\(count)") { onCount(count) }
                     .buttonStyle(.bordered)

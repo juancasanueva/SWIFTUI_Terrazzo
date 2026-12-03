@@ -42,8 +42,8 @@ struct ScrollingHotKeyTests {
         map.prefix = prefix
         map.bindings[ShortcutAction.cycleColumnWidth.rawValue] = "ctrl+opt+k"
         let all = map.active
-        let off = map.active(scrollingShown: false)
-        #expect(map.active(scrollingShown: true) == all)
+        let off = map.active(scrollingShown: false, dwindleShown: true)
+        #expect(map.active(scrollingShown: true, dwindleShown: true) == all)
         #expect(off == all.filter { !$0.key.isScrollingColumn })
         // Moving into a column and moving a column have no default keys: they ride on the resize and swap arrows.
         #expect(Set(all.keys).subtracting(off.keys) == [.cycleColumnWidth, .fullWidthColumn])

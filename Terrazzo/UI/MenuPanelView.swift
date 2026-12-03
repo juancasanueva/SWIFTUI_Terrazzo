@@ -9,6 +9,7 @@ extension LayoutKind {
         case .rows: "Rows"
         case .side: "Side"
         case .scrolling: "Scrolling"
+        case .dwindle: "Dwindle"
         }
     }
 
@@ -20,6 +21,7 @@ extension LayoutKind {
         case .rows: String(localized: "Rows")
         case .side: String(localized: "Side")
         case .scrolling: String(localized: "Scrolling")
+        case .dwindle: String(localized: "Dwindle")
         }
     }
 
@@ -30,6 +32,7 @@ extension LayoutKind {
         case .rows: "rectangle.split.1x2"
         case .side: "sidebar.right"
         case .scrolling: "arrow.left.and.right.square"
+        case .dwindle: "square.split.bottomrightquarter"
         }
     }
 }

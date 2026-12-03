@@ -18,7 +18,7 @@ struct CycleLayoutTests {
             seen.append(state.cycleLayout(on: key, context: context()))
         }
         // Starts from the default, Grid, and comes back to it.
-        #expect(seen == [.columns, .rows, .side, .scrolling, .grid])
+        #expect(seen == [.columns, .rows, .side, .scrolling, .dwindle, .grid])
         #expect(state.workspaces[key]?.kind == .grid)
     }
 

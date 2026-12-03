@@ -59,12 +59,14 @@ Every shortcut can be changed or turned off in Settings → Keyboard, or in `sho
 | ⌃⌥D | No peek mode: fade everything but the active window |
 | ⌃⌥P | Clean Space: put the active window on a plain background |
 | ⌃⌥R | Retile |
-| ⌃L | Switch this screen to the next layout: Grid, Columns, Rows, Side, Scrolling |
+| ⌃L | Switch this screen to the next layout: Grid, Columns, Rows, Side, Scrolling, Dwindle |
 | ⌃⌥⌘1–5 | Number of windows on this screen |
 | ⌃⌥W | Scrolling layout: change the column width: 1/3, 1/2, 2/3 |
 | ⌃⌥M | Scrolling layout: make the column full width, or put it back |
+| ⌃⌥J | Dwindle layout: turn the split holding the active window side by side, or one above the other |
+| ⌃⌥S | Dwindle layout: swap the two sides of the split holding the active window |
 
-The Scrolling layout's keys are taken only while a workspace on screen uses that layout; the rest of the time they reach your apps.
+The Scrolling and Dwindle layouts' keys are taken only while a workspace on screen uses that layout; the rest of the time they reach your apps.
 
 Shortcuts follow a key's physical position, and they apply in every app while Terrazzo runs.
 
@@ -88,8 +90,9 @@ Shortcuts follow a key's physical position, and they apply in every app while Te
 
 ## How it works
 
-- **Layouts:** Grid, Columns, Rows, Side and Scrolling, with variations for ultrawide and vertical monitors. Each screen keeps its own layout, window count and sizes.
+- **Layouts:** Grid, Columns, Rows, Side, Scrolling and Dwindle, with variations for ultrawide and vertical monitors. Each screen keeps its own layout, window count and sizes.
 - **Scrolling:** windows sit in columns on a strip that can be wider than the screen, with no window limit. A window alone on the workspace fills the screen; with more, each new window opens in a column after the one you're in, half the screen wide. Focusing a column off screen moves the view just enough to show it whole; columns that don't fit wait parked in a screen corner, like other workspaces' windows. A small bar at each side of the screen with columns waiting shows how many; click it to scroll one column that way. Set *Scrolling columns off screen* to *Peek at the edge* to see the edge of the nearest waiting column instead, in a strip at that side of the screen as wide as *Peek width*; click it to scroll there. A side that touches another monitor keeps the bar, so the column can't spill onto that monitor. Scrolling slides the windows to their new place, and columns coming in or going off slide across edges with no monitor beside them; turn this off with *Animate scrolling*, and it is off while macOS's Reduce Motion is on. A column can hold several windows one above the other. Which windows share a column, and column widths, aren't kept when Terrazzo restarts.
+- **Dwindle:** each new window takes half of the active window's tile, side by side when the tile is wider than tall and one above the other otherwise, so windows spiral inward as they open, with no window limit. Closing a window gives its space to the window or windows it split from. Turn the split holding the active window the other way, or swap its two sides, with the Dwindle keys. Splits start even; drag the bar between two windows, or use the resize keys, to move the nearest split, and *Reset sizes* evens them again. Switching a screen to Dwindle lays its windows out as if they had opened in order. How windows split, and their sizes, aren't kept when Terrazzo restarts.
 - **Stacks:** when a screen is full, a new window stacks on the tile you're working in. Focus a window first to choose which tile, or set "When a screen is full" to float new windows instead.
 - **Minimum sizes:** an app that refuses to shrink has its minimum learned, and split lines move to make room. If it still doesn't fit, it stacks or floats. Settings → Apps lists these and can forget them.
 - **Excluded apps:** untick the app's switch in the menu-bar panel to leave its windows where you put them.
@@ -137,7 +140,7 @@ Settings are plain JSON in `~/.config/terrazzo/`, or `$XDG_CONFIG_HOME/terrazzo/
 
 | Key | Meaning |
 | --- | --- |
-| `layout` | Default layout for workspaces that haven't chosen one: `grid`, `columns`, `rows`, `side` or `scrolling`. Unset means Grid, or Rows on vertical monitors. Choose a workspace's own layout in the menu-bar panel or in Settings → Layout → Workspaces |
+| `layout` | Default layout for workspaces that haven't chosen one: `grid`, `columns`, `rows`, `side`, `scrolling` or `dwindle`. Unset means Grid, or Rows on vertical monitors. Choose a workspace's own layout in the menu-bar panel or in Settings → Layout → Workspaces |
 | `windowsPerScreen` | Default number of tiles for workspaces that haven't chosen one, 1 to 5. Choose a workspace's own number in the menu-bar panel or in Settings → Layout → Workspaces |
 | `mainSize` | `half`, `sixty` or `twoThirds` |
 | `gap` | Space between windows, in points |
