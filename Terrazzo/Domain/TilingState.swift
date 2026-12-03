@@ -142,6 +142,8 @@ struct Workspace: Equatable, Sendable {
     var appliedLimit: Int?
     /// In the scrolling layout, the column at the screen's left edge.
     var firstColumn = 0
+    /// In the dwindle layout, how the tiles split the screen. Nil while not in that layout.
+    var splits: SplitTree?
 }
 
 struct TilingState: Equatable {
@@ -271,6 +273,13 @@ struct TilingState: Equatable {
         }
         let tilesBefore = workspace.tiles.count
         for index in workspace.tiles.indices { workspace.tiles[index].windows.removeAll { $0 == id } }
+        if var splits = SplitTree.synced(workspace.splits, count: tilesBefore), workspace.splits != nil {
+            // The other side of each emptied tile's split takes its place.
+            for index in workspace.tiles.indices.reversed() where workspace.tiles[index].windows.isEmpty {
+                splits = splits.removing(index) ?? .leaf
+            }
+            workspace.splits = splits
+        }
         workspace.tiles.removeAll { $0.windows.isEmpty }
         workspace.overflow.removeAll { $0 == id }
         workspace.cleanSet?.removeAll { $0 == id }
@@ -297,7 +306,12 @@ struct TilingState: Equatable {
 
         workspaces[key] = workspace
         if canAddTile(on: key, app: window.app, context: context) {
-            if isScrolling(key, context: context), !workspace.tiles.isEmpty {
+            if isDwindle(key, context: context), !workspace.tiles.isEmpty {
+                let focused = min(workspace.activeTile, workspace.tiles.count - 1)
+                let splits = SplitTree.synced(workspace.splits, count: workspace.tiles.count)
+                workspaces[key]?.splits = splits?.splitting(focused)
+                workspaces[key]?.tiles.insert(Tile(windows: [window.id]), at: focused + 1)
+            } else if isScrolling(key, context: context), !workspace.tiles.isEmpty {
                 let focused = min(workspace.activeTile, workspace.tiles.count - 1)
                 let column = ScrollingStrip.columns(workspace.tiles).first { $0.contains(focused) }
                 workspaces[key]?.tiles.insert(Tile(windows: [window.id]), at: column?.upperBound ?? workspace.tiles.count)
@@ -375,8 +389,8 @@ struct TilingState: Equatable {
         guard let area = area(of: key, context: context) else { return 1 }
         let workspace = workspaces[key] ?? Workspace()
         let kind = resolvedKind(workspace, area: area, policy: context.policy)
-        // The strip grows past the screen instead of filling up.
-        if kind == .scrolling { return .max }
+        // The strip grows past the screen, and dwindling tiles keep halving, instead of filling up.
+        if kind == .scrolling || kind == .dwindle { return .max }
         let cap = LayoutEngine.maxCount(kind: kind, area: area, gap: context.policy.gap)
         return max(1, min(workspace.count ?? context.policy.count, cap))
     }
@@ -389,6 +403,11 @@ struct TilingState: Equatable {
     func isScrolling(_ key: WorkspaceKey, context: TilingContext) -> Bool {
         guard let area = area(of: key, context: context) else { return false }
         return resolvedKind(workspaces[key] ?? Workspace(), area: area, policy: context.policy) == .scrolling
+    }
+
+    func isDwindle(_ key: WorkspaceKey, context: TilingContext) -> Bool {
+        guard let area = area(of: key, context: context) else { return false }
+        return resolvedKind(workspaces[key] ?? Workspace(), area: area, policy: context.policy) == .dwindle
     }
 
     private func slotMinimums(_ tiles: [Tile], context: TilingContext) -> [Int: CGSize] {
@@ -407,7 +426,7 @@ struct TilingState: Equatable {
 
     private func fits(_ tiles: [Tile], on key: WorkspaceKey, context: TilingContext) -> Bool {
         guard let area = area(of: key, context: context) else { return false }
-        if isScrolling(key, context: context) { return true }
+        if isScrolling(key, context: context) || isDwindle(key, context: context) { return true }
         let workspace = workspaces[key] ?? Workspace()
         let shape = LayoutEngine.shape(
             kind: resolvedKind(workspace, area: area, policy: context.policy), count: tiles.count, area: area,
@@ -459,7 +478,9 @@ struct TilingState: Equatable {
             pendingCenter.removeAll { $0 == id }
         }
 
-        if pull {
+        let dwindle = isDwindle(key, context: context)
+        // A closed dwindle tile's space goes to its sibling, so there is no room to fill.
+        if pull, !dwindle {
             while workspace.tiles.count < limit,
                 let source = workspace.tiles.lastIndex(where: { $0.windows.count > 1 }),
                 let app = apps[workspace.tiles[source].windows[1]],
@@ -470,6 +491,8 @@ struct TilingState: Equatable {
         }
 
         workspace.activeTile = min(workspace.activeTile, max(workspace.tiles.count - 1, 0))
+        // Tiles added at the end split the last one. Leaving the layout forgets the splits.
+        workspace.splits = dwindle ? SplitTree.synced(workspace.splits, count: workspace.tiles.count) : nil
         workspaces[key] = workspace
     }
 
@@ -480,6 +503,10 @@ struct TilingState: Equatable {
             !workspace.tiles.isEmpty
         else { return [] }
         if let strip = stripLayout(on: key, context: context) { return strip.frames }
+        if isDwindle(key, context: context) {
+            let splits = SplitTree.synced(workspace.splits, count: workspace.tiles.count)
+            return splits?.frames(in: area, gap: context.policy.gap) ?? []
+        }
         let shape = LayoutEngine.shape(
             kind: resolvedKind(workspace, area: area, policy: context.policy), count: workspace.tiles.count,
             area: area, main: context.policy.main, overrides: workspace.overrides)
@@ -530,11 +557,11 @@ struct TilingState: Equatable {
     }
 
     /// The dividers that can be dragged on a screen. In Focus and Clean Space windows aren't in their slots.
-    /// Scrolling columns change width by steps instead.
+    /// Scrolling columns change width by steps instead, and dwindle splits stay even.
     func dividers(on key: WorkspaceKey, context: TilingContext) -> [LayoutDivider] {
         guard let area = area(of: key, context: context), let workspace = workspaces[key],
             !workspace.tiles.isEmpty, workspace.zoomed == nil, workspace.cleanSet == nil,
-            !isScrolling(key, context: context)
+            !isScrolling(key, context: context), !isDwindle(key, context: context)
         else { return [] }
         let shape = LayoutEngine.shape(
             kind: resolvedKind(workspace, area: area, policy: context.policy), count: workspace.tiles.count,
@@ -856,7 +883,8 @@ struct TilingState: Equatable {
     // MARK: Sizes
 
     mutating func dragEdges(of id: WindowID, deltas: EdgeDeltas, context: TilingContext) -> Bool {
-        withResizeTarget(id, context: context) { state, key, slot, area, kind, count, minimums in
+        if let key = key(of: id), isDwindle(key, context: context) { return false }
+        return withResizeTarget(id, context: context) { state, key, slot, area, kind, count, minimums in
             LayoutEngine.moveEdges(
                 slot: slot, kind: kind, count: count, area: area, main: context.policy.main,
                 gap: context.policy.gap, minimums: minimums, deltas: deltas,
@@ -875,6 +903,8 @@ struct TilingState: Equatable {
     }
 
     mutating func step(_ id: WindowID, grow: Bool, context: TilingContext) -> [Notice] {
+        // Dwindle splits stay even.
+        if let key = key(of: id), isDwindle(key, context: context) { return [] }
         let result = withResizeTarget(id, context: context) { state, key, slot, area, kind, count, minimums in
             LayoutEngine.step(
                 slot: slot, grow: grow, fraction: context.policy.resizeStep, kind: kind, count: count, area: area,
@@ -891,7 +921,7 @@ struct TilingState: Equatable {
         guard let key = key(of: id), let workspace = workspaces[key], workspace.zoomed == nil,
             workspace.cleanSet == nil,
             let slot = workspace.tiles.firstIndex(where: { $0.windows.contains(id) }),
-            let area = area(of: key, context: context)
+            let area = area(of: key, context: context), !isDwindle(key, context: context)
         else { return [] }
         let frames = slotFrames(on: key, context: context)
         guard let frame = frames[safe: slot] else { return [] }
