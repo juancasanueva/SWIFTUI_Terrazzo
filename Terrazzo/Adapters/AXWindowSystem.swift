@@ -199,6 +199,17 @@ final class AXWindowSystem {
         setPosition(record.element, origin)
     }
 
+    /// One step of a window sliding to a new place. Like `setFrame`, it turns the app's animation off first,
+    /// or the app would animate every step and fall behind.
+    func slide(_ id: WindowID, to origin: CGPoint) {
+        guard let record = record(id) else { return }
+        let app = AXUIElementCreateApplication(record.pid)
+        let enhanced = (Self.attribute(app, "AXEnhancedUserInterface") as Bool?) == true
+        if enhanced { AXUIElementSetAttributeValue(app, "AXEnhancedUserInterface" as CFString, kCFBooleanFalse) }
+        setPosition(record.element, origin)
+        if enhanced { AXUIElementSetAttributeValue(app, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue) }
+    }
+
     private func setPosition(_ window: AXUIElement, _ origin: CGPoint) {
         var point = origin
         guard let value = AXValueCreate(.cgPoint, &point) else { return }

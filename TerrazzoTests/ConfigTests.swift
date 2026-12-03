@@ -81,6 +81,14 @@ struct ConfigTests {
         #expect(settings.resolvedPeekWidth == CGFloat(AppSettings.peekWidthRange.lowerBound))
     }
 
+    @Test func scrollingAnimatesUnlessTurnedOff() throws {
+        #expect(AppSettings().animateScrolling)
+
+        let url = try temporaryDirectory().appendingPathComponent("settings.json")
+        try Data(#"{"animateScrolling": false}"#.utf8).write(to: url)
+        #expect(try !ConfigFile(url: url, defaults: AppSettings()).load().animateScrolling)
+    }
+
     @Test func resizeStepDefaultsToFivePercent() {
         #expect(AppSettings().resizeStep == 5)
         #expect(AppSettings().resolvedResizeStep == 0.05)

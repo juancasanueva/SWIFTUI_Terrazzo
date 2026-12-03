@@ -114,6 +114,13 @@ final class AppController {
     @ObservationIgnored private var lastShowing: Set<WindowID> = []
     @ObservationIgnored private var focusRaise = FocusRaiseTracker()
     @ObservationIgnored private var lastApplied: [WindowID: (requested: CGRect, accepted: CGRect)] = [:]
+    /// Scrolling-layout windows sliding to their new place, with when each slide began. A window that
+    /// arrived stays listed until every slide has, so it is neither placed nor scanned elsewhere meanwhile.
+    @ObservationIgnored private var slides:
+        [WindowID: (slide: WindowSlide, start: ContinuousClock.Instant, arrived: Bool)] = [:]
+    @ObservationIgnored private var slideTask: Task<Void, Never>?
+    /// Where each window of a scrolling strip sat on it after the last pass.
+    @ObservationIgnored private var lastStripFrames: [WindowID: CGRect] = [:]
     @ObservationIgnored private(set) var recentWindows: [WindowID] = []
     @ObservationIgnored private var pollTimer: Timer?
     @ObservationIgnored private var started = false
@@ -240,6 +247,8 @@ final class AppController {
             ax.forgetAll()
             noPeekOn = false
             lastApplied = [:]
+            slides = [:]
+            lastStripFrames = [:]
         }
     }
 
@@ -538,7 +547,8 @@ final class AppController {
             guard
                 var key = VirtualWorkspaces.observedKey(
                     located: key(for: record, displays: displays), stored: state.key(of: record.id),
-                    isParked: hiddenWindows.contains(record.id), showing: showing)
+                    // A window sliding along a strip can be off every display for a moment, like a parked one.
+                    isParked: hiddenWindows.contains(record.id) || slides[record.id] != nil, showing: showing)
             else { continue }
             // Never seen before: a window restored from the Dock keeps its app and returns where it was.
             if state.apps[record.id] == nil, !state.userFloats.contains(record.id) {
@@ -845,6 +855,14 @@ final class AppController {
     /// Puts parked windows back on screen, for when this app stops managing them.
     func revealHiddenWindows() {
         let displays = Displays.current()
+        // A window caught sliding along a strip may be off every display, out of reach like a parked one.
+        for id in slides.keys {
+            guard let frame = ax.currentFrame(of: id),
+                !displays.contains(where: { $0.frame.intersects(frame) })
+            else { continue }
+            hiddenWindows.insert(id)
+        }
+        slides = [:]
         for (index, id) in hiddenWindows.sorted().enumerated() {
             let home = state.key(of: id).flatMap { key in displays.first { $0.uuid == key.display } } ?? displays.first
             guard let home else { continue }
@@ -886,10 +904,12 @@ final class AppController {
         guard isOperating else { return 0 }
         let context = context ?? self.context()
         let plan = state.plan(context: context)
-        var moved = 0
+        var moved = startSlides(context: context)
         var learnedNewMinimum = false
 
         for placement in plan.placements {
+            // A sliding window gets there a step at a time.
+            if slides[placement.id] != nil { continue }
             guard let live = ax.currentFrame(of: placement.id) else { continue }
             if Self.close(live, placement.frame) {
                 refusals.forget(placement.id)
@@ -915,7 +935,8 @@ final class AppController {
         for id in plan.centered { center(id, context: context) }
         for placement in plan.placements { hiddenWindows.remove(placement.id) }
         bringBackWindowsWithoutAPlace(context: context, except: Set(plan.parked))
-        parkOffScreenColumns(plan.parked)
+        // A column sliding off screen is parked when it gets there.
+        parkOffScreenColumns(plan.parked.filter { slides[$0] == nil })
         hideWindowsOfOtherWorkspaces(context: context)
 
         let showing = Set(plan.showing)
@@ -941,6 +962,77 @@ final class AppController {
         scheduleLayoutSave()
         publishWorkspaces(displays: Displays.current())
         return moved
+    }
+
+    // MARK: Sliding
+
+    /// Starts sliding the scrolling-layout windows that moved along their strip since the last pass, and
+    /// stops slides whose window is now going somewhere else. Returns how many began.
+    private func startSlides(context: TilingContext) -> Int {
+        var next: [WindowID: CGRect] = [:]
+        for screen in context.screens {
+            next.merge(state.stripFrames(on: screen.key, context: context)) { $1 }
+        }
+        let previous = lastStripFrames
+        lastStripFrames = next
+        // A window going anywhere else is placed at once, by the pass.
+        slides = slides.filter { next[$0.key] == $0.value.slide.to }
+        guard settings.animateScrolling, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+            slides = [:]
+            return 0
+        }
+
+        let displays = Displays.current()
+        let now = ContinuousClock.now
+        var started = 0
+        for screen in context.screens {
+            guard let display = displays.first(where: { $0.uuid == screen.key.display }) else { continue }
+            // Only windows whose place on the strip changed; those already sliding there carry on.
+            let moving = state.stripFrames(on: screen.key, context: context).filter { id, frame in
+                previous[id] != frame && slides[id]?.slide.to != frame
+            }
+            guard !moving.isEmpty else { continue }
+            var live: [WindowID: CGRect] = [:]
+            for id in moving.keys where !hiddenWindows.contains(id) { live[id] = ax.currentFrame(of: id) }
+            let others = displays.filter { $0.uuid != display.uuid }.map(\.frame)
+            let found = StripSlides.slides(
+                previous: previous, next: moving, live: live, display: display.frame,
+                freeSides: ScrollingStrip.peekSides(display: display.frame, others: others))
+            for (id, slide) in found {
+                slides[id] = (slide, now, false)
+                started += 1
+            }
+        }
+        if !slides.isEmpty { runSlides() }
+        return started
+    }
+
+    /// Moves every sliding window a step about every frame until all have arrived, then lets a pass settle
+    /// them: it parks columns that slid off screen and fixes any window that didn't keep up.
+    private func runSlides() {
+        guard slideTask == nil else { return }
+        slideTask = Task { [weak self] in
+            while let self, isOperating, slides.values.contains(where: { !$0.arrived }) {
+                let stepStart = ContinuousClock.now
+                for (id, entry) in slides where !entry.arrived {
+                    let progress = (stepStart - entry.start) / StripSlides.duration
+                    ax.slide(id, to: entry.slide.frame(at: progress).origin)
+                    if progress >= 1 { slides[id]?.arrived = true }
+                }
+                // Apps too slow to keep up would stutter: everything goes straight to its end instead.
+                if ContinuousClock.now - stepStart > .milliseconds(50) {
+                    for (id, entry) in slides where !entry.arrived {
+                        ax.slide(id, to: entry.slide.to.origin)
+                        slides[id]?.arrived = true
+                    }
+                }
+                try? await Task.sleep(for: .milliseconds(16))
+            }
+            guard let self else { return }
+            slides = [:]
+            slideTask = nil
+            apply()
+        }
     }
 
     private static func close(_ a: CGRect, _ b: CGRect) -> Bool {

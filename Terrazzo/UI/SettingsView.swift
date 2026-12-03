@@ -130,6 +130,7 @@ private struct LayoutSettings: View {
                         }
                     }
                 }
+                Toggle("Animate scrolling", isOn: $controller.settings.animateScrolling)
                 LabeledContent("Resize step") {
                     HStack {
                         Slider(value: $controller.settings.resizeStep, in: AppSettings.resizeStepRange, step: 0.5)

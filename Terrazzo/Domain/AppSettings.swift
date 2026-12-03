@@ -113,6 +113,8 @@ struct AppSettings: Codable, Equatable, Sendable {
     var columnsOffScreen: OffScreenColumns = .markers
     /// How much of a waiting column shows at a peeking edge, in points.
     var peekWidth: Double = 40
+    /// Scrolling-layout windows slide to their new place instead of jumping. Reduce Motion turns it off too.
+    var animateScrolling = true
     var appearance: AppearanceChoice = .system
     /// Language code, or unset to follow the Mac.
     var language: String?

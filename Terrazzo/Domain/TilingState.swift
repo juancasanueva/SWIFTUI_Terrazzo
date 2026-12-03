@@ -500,6 +500,19 @@ struct TilingState: Equatable {
             area: area, gap: context.policy.gap, peek: peek, peekWidth: context.policy.peekWidth)
     }
 
+    /// Where each window of a scrolling strip sits on it, on screen or off. Empty when the workspace isn't
+    /// showing a strip: another layout, Focus mode or Clean Space.
+    func stripFrames(on key: WorkspaceKey, context: TilingContext) -> [WindowID: CGRect] {
+        guard let strip = stripLayout(on: key, context: context), let workspace = workspaces[key],
+            workspace.zoomed == nil, workspace.cleanSet == nil
+        else { return [:] }
+        var frames: [WindowID: CGRect] = [:]
+        for (slot, tile) in workspace.tiles.enumerated() {
+            for id in tile.windows { frames[id] = strip.frames[slot] }
+        }
+        return frames
+    }
+
     /// Slots of scrolling-layout columns waiting off screen. Overlays and previews leave them out.
     func offScreenSlots(on key: WorkspaceKey, context: TilingContext) -> Set<Int> {
         stripLayout(on: key, context: context)?.offScreen ?? []

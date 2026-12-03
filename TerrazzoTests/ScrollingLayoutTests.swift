@@ -672,6 +672,30 @@ struct ScrollingLayoutTests {
         #expect(scrolling.waitingColumns(on: left, context: context()) == nil)
     }
 
+    // MARK: Strip frames
+
+    @Test func everyWindowHasAFrameOnTheStripEvenOffScreen() {
+        var state = filled([1, 2, 3])
+        _ = state.reconcile(snapshot([1, 2, 3], focused: 1), context: context())
+        #expect(state.stripFrames(on: left, context: context()) == [
+            1: CGRect(x: 0, y: 0, width: 960, height: 1080),
+            2: CGRect(x: 960, y: 0, width: 960, height: 1080),
+            3: CGRect(x: 1920, y: 0, width: 960, height: 1080),
+        ])
+    }
+
+    @Test func noStripFramesWhileZoomedOrInAnotherLayout() {
+        var zoomed = filled([1, 2, 3])
+        zoomed.toggleZoom(3, context: context())
+        #expect(zoomed.stripFrames(on: left, context: context()).isEmpty)
+
+        var grid = context()
+        grid.policy.kind = .grid
+        var state = TilingState()
+        _ = state.reconcile(snapshot([1, 2]), context: grid)
+        #expect(state.stripFrames(on: left, context: grid).isEmpty)
+    }
+
     // MARK: Peeking
 
     @Test func waitingColumnsPeekInAStripLeftAtEachPeekingEdge() {
