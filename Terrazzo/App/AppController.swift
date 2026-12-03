@@ -105,6 +105,7 @@ final class AppController {
     @ObservationIgnored private var working = WorkingWorkspace()
     @ObservationIgnored private var pointerFollowed: (window: WindowID, display: String)?
     @ObservationIgnored private var pendingShownFocus: String?
+    @ObservationIgnored private var closedFocus = ClosedWindowFocus()
     @ObservationIgnored private var terminationSource: DispatchSourceSignal?
     @ObservationIgnored private var pendingPids: Set<pid_t> = []
     @ObservationIgnored private var followUps: Set<pid_t> = []
@@ -535,6 +536,8 @@ final class AppController {
         let displays = Displays.current()
         syncWorkspaces()
         let focused = ax.focusedWindow()
+        let previous = state.focused
+        let previousKey = previous.flatMap { state.key(of: $0) }
         followFocusToWorkspace(focused)
         let context = context(displays: displays)
         context.screens.forEach { hydrate($0.key) }
@@ -575,6 +578,9 @@ final class AppController {
             windows: windows, minimized: records.filter(\.isMinimized).map(\.id), focused: focused,
             focusedApp: focusedOtherApp(), existing: Self.existingWindows())
         show(state.reconcile(snapshot, context: context))
+        if let previous, let previousKey, state.key(of: previous) == nil, !snapshot.minimized.contains(previous) {
+            closedFocus.closed(on: previousKey.display, at: Date())
+        }
         if let id = state.focused, let key = state.key(of: id), showing.contains(key), let app = state.apps[id] {
             working.focused(app, on: key)
         }
@@ -586,7 +592,20 @@ final class AppController {
         if let display = pendingShownFocus {
             pendingShownFocus = nil
             focusShowingWindow(on: visibleKey(display))
+        } else {
+            refocusAfterClose(focused, showing: showing)
         }
+    }
+
+    /// Quitting an app or closing its last window leaves focus wherever macOS puts it, often nowhere on
+    /// this workspace. The window that takes the closed one's place gets it instead.
+    private func refocusAfterClose(_ focused: WindowID?, showing: Set<WorkspaceKey>) {
+        // A dialog, a floating window or another app's window that is in view is a fine place for focus.
+        let focusIsShown = focused.map { id in state.key(of: id).map(showing.contains) ?? true } ?? false
+        guard let display = closedFocus.displayToRefocus(focusIsShown: focusIsShown, at: Date()) else { return }
+        let key = visibleKey(display)
+        guard state.workspaces[key]?.tiles.isEmpty == false else { return }
+        focusShowingWindow(on: key)
     }
 
     private func focusedOtherApp() -> String? {
@@ -701,6 +720,8 @@ final class AppController {
             pendingShownFocus = key.display
             return
         }
+        // Quitting an app can hand focus to a parked window a moment later, once the window is forgotten.
+        if closedFocus.isPending(at: Date()) { return }
         _ = workspaceMap.show(key.virtual, focusedDisplay: key.display, isEmpty: false)
     }
 
