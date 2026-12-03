@@ -122,6 +122,14 @@ private struct LayoutSettings: View {
                     Text("Edge marker").tag(OffScreenColumns.markers)
                     Text("Peek at the edge").tag(OffScreenColumns.peek)
                 }
+                if controller.settings.columnsOffScreen == .peek {
+                    LabeledContent("Peek width") {
+                        HStack {
+                            Slider(value: $controller.settings.peekWidth, in: AppSettings.peekWidthRange, step: 4)
+                            Text("\(Int(controller.settings.resolvedPeekWidth)) pt").monospacedDigit()
+                        }
+                    }
+                }
                 LabeledContent("Resize step") {
                     HStack {
                         Slider(value: $controller.settings.resizeStep, in: AppSettings.resizeStepRange, step: 0.5)

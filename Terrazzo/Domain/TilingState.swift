@@ -44,6 +44,8 @@ struct TilingPolicy: Equatable, Sendable {
     var movingIntoFull: MoveIntoFullBehavior = .swap
     /// How far one resize press moves an edge, as a fraction of the screen.
     var resizeStep: CGFloat = 0.05
+    /// How much of a waiting scrolling column shows at a peeking edge.
+    var peekWidth: CGFloat = 40
 
     init(
         gap: CGFloat = 8, whenFull: FullScreenBehavior = .stack, movingIntoFull: MoveIntoFullBehavior = .swap
@@ -495,7 +497,7 @@ struct TilingState: Equatable {
         let peek = context.screens.first { $0.key == key }?.peek ?? []
         return ScrollingStrip.layout(
             tiles: workspace.tiles, focusedTile: workspace.activeTile, previousFirst: workspace.firstColumn,
-            area: area, gap: context.policy.gap, peek: peek)
+            area: area, gap: context.policy.gap, peek: peek, peekWidth: context.policy.peekWidth)
     }
 
     /// Slots of scrolling-layout columns waiting off screen. Overlays and previews leave them out.

@@ -47,9 +47,6 @@ enum ScrollingStrip {
         return first
     }
 
-    /// How much of a waiting column shows at a peeking edge.
-    static let peekWidth: CGFloat = 40
-
     /// The sides of a display where a column can hang past the edge: those with no other display beside them,
     /// which would show the rest of the window.
     static func peekSides(display: CGRect, others: [CGRect]) -> Set<Direction> {
@@ -72,11 +69,12 @@ enum ScrollingStrip {
         var firstColumn: Int
     }
 
-    /// With `peek` sides and columns that don't all fit, the columns share the screen less a strip at each
-    /// of those sides, where the nearest waiting column shows its edge. Widths stay the same while scrolling.
+    /// With `peek` sides and columns that don't all fit, the columns share the screen less a strip `peekWidth`
+    /// wide at each of those sides, where the nearest waiting column shows its edge. Widths stay the same
+    /// while scrolling.
     static func layout(
         tiles: [Tile], focusedTile: Int, previousFirst: Int, area: CGRect, gap: CGFloat,
-        peek: Set<Direction> = []
+        peek: Set<Direction> = [], peekWidth: CGFloat = 40
     ) -> Layout {
         let whole = arrange(tiles: tiles, focusedTile: focusedTile, previousFirst: previousFirst, area: area, gap: gap)
         guard !peek.isEmpty, !whole.offScreen.isEmpty else { return whole }

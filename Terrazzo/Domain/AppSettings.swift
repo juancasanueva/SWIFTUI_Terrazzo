@@ -111,6 +111,8 @@ struct AppSettings: Codable, Equatable, Sendable {
     var workspaceDisplays: [String: DisplayPreference] = [:]
     var cleanBackground: CleanBackground = .graphite
     var columnsOffScreen: OffScreenColumns = .markers
+    /// How much of a waiting column shows at a peeking edge, in points.
+    var peekWidth: Double = 40
     var appearance: AppearanceChoice = .system
     /// Language code, or unset to follow the Mac.
     var language: String?
@@ -121,10 +123,16 @@ struct AppSettings: Codable, Equatable, Sendable {
 
 extension AppSettings {
     static let resizeStepRange = 0.5...25.0
+    static let peekWidthRange = 8.0...200.0
 
     /// The step as a fraction of the screen, within range whatever was typed into the config.
     var resolvedResizeStep: CGFloat {
         CGFloat(min(max(resizeStep, Self.resizeStepRange.lowerBound), Self.resizeStepRange.upperBound) / 100)
+    }
+
+    /// The peek width, within range whatever was typed into the config.
+    var resolvedPeekWidth: CGFloat {
+        CGFloat(min(max(peekWidth, Self.peekWidthRange.lowerBound), Self.peekWidthRange.upperBound))
     }
 }
 

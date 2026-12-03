@@ -66,6 +66,21 @@ struct ConfigTests {
         #expect(settings.columnsOffScreen == .peek)
     }
 
+    @Test func peekWidthDefaultsToFortyPointsAndStaysInRange() throws {
+        #expect(AppSettings().peekWidth == 40)
+        #expect(AppSettings().resolvedPeekWidth == 40)
+
+        let url = try temporaryDirectory().appendingPathComponent("settings.json")
+        try Data(#"{"peekWidth": 80}"#.utf8).write(to: url)
+        #expect(try ConfigFile(url: url, defaults: AppSettings()).load().resolvedPeekWidth == 80)
+
+        var settings = AppSettings()
+        settings.peekWidth = 5000
+        #expect(settings.resolvedPeekWidth == CGFloat(AppSettings.peekWidthRange.upperBound))
+        settings.peekWidth = -3
+        #expect(settings.resolvedPeekWidth == CGFloat(AppSettings.peekWidthRange.lowerBound))
+    }
+
     @Test func resizeStepDefaultsToFivePercent() {
         #expect(AppSettings().resizeStep == 5)
         #expect(AppSettings().resolvedResizeStep == 0.05)

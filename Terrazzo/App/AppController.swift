@@ -862,6 +862,7 @@ final class AppController {
         policy.count = settings.windowsPerScreen
         policy.main = settings.mainSize
         policy.resizeStep = settings.resolvedResizeStep
+        policy.peekWidth = settings.resolvedPeekWidth
         let learned = rules.learnedMinimums
         let screens = displays.map { display -> ScreenGeometry in
             let edges = settings.screenEdgesByDisplay[display.uuid] ?? settings.screenEdges

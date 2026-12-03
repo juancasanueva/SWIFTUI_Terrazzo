@@ -9,8 +9,11 @@ struct ScrollingLayoutTests {
     let leftArea = CGRect(x: 0, y: 0, width: 1920, height: 1080)
     let rightArea = CGRect(x: 1920, y: 0, width: 1920, height: 1080)
 
-    private func context(gap: CGFloat = 0, oneScreen: Bool = true, peek: Set<Direction> = []) -> TilingContext {
+    private func context(
+        gap: CGFloat = 0, oneScreen: Bool = true, peek: Set<Direction> = [], peekWidth: CGFloat = 40
+    ) -> TilingContext {
         var policy = TilingPolicy(gap: gap)
+        policy.peekWidth = peekWidth
         policy.kind = .scrolling
         policy.kindIsChosen = true
         var screens = [ScreenGeometry(key: left, area: leftArea, peek: peek)]
@@ -682,6 +685,17 @@ struct ScrollingLayoutTests {
         // Column 3 waits right, its left edge showing in the strip at the screen's right edge.
         #expect(strip?.frames[2] == CGRect(x: 1880, y: 0, width: 920, height: 1080))
         #expect(strip?.offScreen == [2])
+        #expect(strip?.peeking == [2])
+    }
+
+    @Test func thePeekStripTakesTheChosenWidth() {
+        let ctx = context(peek: [.left, .right], peekWidth: 100)
+        var state = filled([1, 2, 3], context: ctx)
+        _ = state.reconcile(snapshot([1, 2, 3], focused: 1), context: ctx)
+        let strip = state.stripLayout(on: left, context: ctx)
+        #expect(strip?.frames[0] == CGRect(x: 100, y: 0, width: 860, height: 1080))
+        #expect(strip?.frames[1] == CGRect(x: 960, y: 0, width: 860, height: 1080))
+        #expect(strip?.frames[2] == CGRect(x: 1820, y: 0, width: 860, height: 1080))
         #expect(strip?.peeking == [2])
     }
 
