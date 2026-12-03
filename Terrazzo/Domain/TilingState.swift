@@ -513,6 +513,17 @@ struct TilingState: Equatable {
         return frames
     }
 
+    /// Windows of scrolling columns peeking at a screen edge, as the plan places them: mostly off screen,
+    /// so out of reach once this app stops managing them, like parked ones.
+    func peekingWindows(context: TilingContext) -> [WindowID] {
+        context.screens.flatMap { screen -> [WindowID] in
+            guard let strip = stripLayout(on: screen.key, context: context), let workspace = workspaces[screen.key],
+                workspace.cleanSet == nil
+            else { return [] }
+            return strip.peeking.sorted().flatMap { workspace.tiles[$0].windows }.filter { $0 != workspace.zoomed }
+        }
+    }
+
     /// Slots of scrolling-layout columns waiting off screen. Overlays and previews leave them out.
     func offScreenSlots(on key: WorkspaceKey, context: TilingContext) -> Set<Int> {
         stripLayout(on: key, context: context)?.offScreen ?? []

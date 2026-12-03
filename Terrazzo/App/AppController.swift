@@ -855,6 +855,8 @@ final class AppController {
     /// Puts parked windows back on screen, for when this app stops managing them.
     func revealHiddenWindows() {
         let displays = Displays.current()
+        // Peeking columns hang mostly off screen.
+        hiddenWindows.formUnion(state.peekingWindows(context: context(displays: displays)))
         // A window caught sliding along a strip may be off every display, out of reach like a parked one.
         for id in slides.keys {
             guard let frame = ax.currentFrame(of: id),

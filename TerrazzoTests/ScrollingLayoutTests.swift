@@ -753,6 +753,15 @@ struct ScrollingLayoutTests {
         #expect(strip?.peeking == [0])
     }
 
+    @Test func peekingWindowsAreListedSoTheyCanBeBroughtBack() {
+        let ctx = context(peek: [.left, .right])
+        var state = filled([1, 2, 3, 4, 5], context: ctx)
+        _ = state.reconcile(snapshot([1, 2, 3, 4, 5], focused: 3), context: ctx)
+        // 1 peeks on the left and 4 on the right; 2 and 3 show, 5 is parked.
+        #expect(state.peekingWindows(context: ctx) == [1, 4])
+        #expect(state.peekingWindows(context: context()).isEmpty)
+    }
+
     @Test func peekingEdgesShowNoMarkerAndOtherEdgesKeepTheirs() {
         let ctx = context(peek: [.left])
         var state = filled([1, 2, 3, 4, 5], context: ctx)
