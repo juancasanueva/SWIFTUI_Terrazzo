@@ -137,6 +137,15 @@ struct DwindleLayoutTests {
         #expect(placed[3] == CGRect(x: 1440, y: 540, width: 480, height: 540))
     }
 
+    @Test func switchingAFullGridToDwindleLaysOutStackedWindows() {
+        var grid = context()
+        grid.policy.kind = .grid
+        grid.policy.count = 2
+        var state = filled([1, 2, 3, 4], context: grid)
+        state.setKind(.dwindle, on: left, context: grid)
+        #expect(state.workspaces[left]?.tiles.count == 4)
+    }
+
     @Test func swappingWindowsKeepsTheSplits() {
         var state = filled([1, 2, 3])
         state.moveOrSwap(1, direction: .right, context: context())

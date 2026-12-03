@@ -287,7 +287,9 @@ struct TilingState: Equatable {
         workspaces[key] = workspace
         lastFrames[id] = nil
         if !minimized { apps[id] = nil }
-        normalize(key, pull: workspace.tiles.count < tilesBefore, context: context)
+        // A closed dwindle tile's space goes to its sibling, so there is no room to fill.
+        let freed = workspace.tiles.count < tilesBefore && !isDwindle(key, context: context)
+        normalize(key, pull: freed, context: context)
     }
 
     private mutating func place(_ window: ObservedWindow, context: TilingContext) -> [Notice] {
@@ -478,9 +480,7 @@ struct TilingState: Equatable {
             pendingCenter.removeAll { $0 == id }
         }
 
-        let dwindle = isDwindle(key, context: context)
-        // A closed dwindle tile's space goes to its sibling, so there is no room to fill.
-        if pull, !dwindle {
+        if pull {
             while workspace.tiles.count < limit,
                 let source = workspace.tiles.lastIndex(where: { $0.windows.count > 1 }),
                 let app = apps[workspace.tiles[source].windows[1]],
@@ -492,7 +492,7 @@ struct TilingState: Equatable {
 
         workspace.activeTile = min(workspace.activeTile, max(workspace.tiles.count - 1, 0))
         // Tiles added at the end split the last one. Leaving the layout forgets the splits.
-        workspace.splits = dwindle ? SplitTree.synced(workspace.splits, count: workspace.tiles.count) : nil
+        workspace.splits = isDwindle(key, context: context) ? SplitTree.synced(workspace.splits, count: workspace.tiles.count) : nil
         workspaces[key] = workspace
     }
 
