@@ -45,7 +45,7 @@ Every shortcut can be changed or turned off in Settings → Keyboard, or in `sho
 | --- | --- |
 | ⌃ ←→↑↓ | Focus the window in that direction, or the next monitor |
 | ⌃⇧ ←→↑↓ | Swap with the neighbor, or move to the next monitor. In the Scrolling layout, ← → move the whole column |
-| ⌃⌥ ←→↑↓ | Resize: move the window's edge that way. In the Scrolling layout, ← → move the window into the column on that side, below its windows, or out of its own column |
+| ⌃⌥ ←→↑↓ | Resize: move the window's edge that way. In the Scrolling layout, ← → move the window into the column on that side, below its windows, or out of its own column. In the Dwindle layout the edge moves the nearest split on that side |
 | ⌃⌥0 | Reset sizes on this screen |
 | ⌃ 1–9 | Switch to that workspace |
 | ⌃⇧ 1–9 | Move the active window to that workspace, and follow it there |
