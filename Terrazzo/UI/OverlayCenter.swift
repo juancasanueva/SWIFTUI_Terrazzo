@@ -102,7 +102,7 @@ final class OverlayCenter {
         var seen: Set<String> = []
         let color = NSColor(hex: model.settings.highlight.color) ?? .systemOrange
         for screen in model.context.screens {
-            guard let waiting = model.state.waitingColumns(on: screen.key, context: model.context) else { continue }
+            guard let waiting = model.state.edgeMarkers(on: screen.key, context: model.context) else { continue }
             for (side, count) in [(Direction.left, waiting.left), (.right, waiting.right)] where count > 0 {
                 let id = "\(screen.key.display)-\(side == .left ? "left" : "right")"
                 seen.insert(id)

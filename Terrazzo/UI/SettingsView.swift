@@ -118,6 +118,10 @@ private struct LayoutSettings: View {
                     Text("Swap").tag(MoveIntoFullBehavior.swap)
                     Text("Stack on top").tag(MoveIntoFullBehavior.stackOnTop)
                 }
+                Picker("Scrolling columns off screen", selection: $controller.settings.columnsOffScreen) {
+                    Text("Edge marker").tag(OffScreenColumns.markers)
+                    Text("Peek at the edge").tag(OffScreenColumns.peek)
+                }
                 LabeledContent("Resize step") {
                     HStack {
                         Slider(value: $controller.settings.resizeStep, in: AppSettings.resizeStepRange, step: 0.5)

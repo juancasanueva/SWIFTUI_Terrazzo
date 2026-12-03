@@ -869,9 +869,12 @@ final class AppController {
                 x: display.visibleFrame.minX + edges.left, y: display.visibleFrame.minY + edges.top,
                 width: display.visibleFrame.width - edges.left - edges.right,
                 height: display.visibleFrame.height - edges.top - edges.bottom)
+            let others = displays.filter { $0.uuid != display.uuid }.map(\.frame)
             return ScreenGeometry(
                 key: visibleKey(display.uuid),
-                area: area)
+                area: area,
+                peek: settings.columnsOffScreen == .peek
+                    ? ScrollingStrip.peekSides(display: display.frame, others: others) : [])
         }
         return TilingContext(screens: screens, policy: policy, minimumSize: { learned[$0] ?? .zero })
     }

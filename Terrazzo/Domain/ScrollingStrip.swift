@@ -47,15 +47,59 @@ enum ScrollingStrip {
         return first
     }
 
+    /// How much of a waiting column shows at a peeking edge.
+    static let peekWidth: CGFloat = 40
+
+    /// The sides of a display where a column can hang past the edge: those with no other display beside them,
+    /// which would show the rest of the window.
+    static func peekSides(display: CGRect, others: [CGRect]) -> Set<Direction> {
+        let reach: CGFloat = 100_000
+        let leftward = CGRect(x: display.minX - reach, y: display.minY, width: reach, height: display.height)
+        let rightward = CGRect(x: display.maxX, y: display.minY, width: reach, height: display.height)
+        var sides: Set<Direction> = []
+        if !others.contains(where: { $0.intersects(leftward) }) { sides.insert(.left) }
+        if !others.contains(where: { $0.intersects(rightward) }) { sides.insert(.right) }
+        return sides
+    }
+
     struct Layout: Equatable {
         /// One frame per tile, on the strip: those of columns off screen lie beyond the screen's edges.
         var frames: [CGRect]
         /// Tiles of columns not wholly on screen, which wait at the screen's edge.
         var offScreen: Set<Int>
+        /// Tiles of the waiting columns nearest a peeking edge, placed on the strip so their edge shows.
+        var peeking: Set<Int> = []
         var firstColumn: Int
     }
 
+    /// With `peek` sides and columns that don't all fit, the columns share the screen less a strip at each
+    /// of those sides, where the nearest waiting column shows its edge. Widths stay the same while scrolling.
     static func layout(
+        tiles: [Tile], focusedTile: Int, previousFirst: Int, area: CGRect, gap: CGFloat,
+        peek: Set<Direction> = []
+    ) -> Layout {
+        let whole = arrange(tiles: tiles, focusedTile: focusedTile, previousFirst: previousFirst, area: area, gap: gap)
+        guard !peek.isEmpty, !whole.offScreen.isEmpty else { return whole }
+        var inner = area
+        if peek.contains(.left) {
+            inner.origin.x += peekWidth
+            inner.size.width -= peekWidth
+        }
+        if peek.contains(.right) { inner.size.width -= peekWidth }
+        var layout = arrange(
+            tiles: tiles, focusedTile: focusedTile, previousFirst: previousFirst, area: inner, gap: gap)
+        let columns = columns(tiles)
+        let shown = columns.indices.filter { !layout.offScreen.contains(columns[$0].lowerBound) }
+        if let first = shown.first, first > 0, peek.contains(.left) {
+            layout.peeking.formUnion(columns[first - 1])
+        }
+        if let last = shown.last, last < columns.count - 1, peek.contains(.right) {
+            layout.peeking.formUnion(columns[last + 1])
+        }
+        return layout
+    }
+
+    private static func arrange(
         tiles: [Tile], focusedTile: Int, previousFirst: Int, area: CGRect, gap: CGFloat
     ) -> Layout {
         let columns = columns(tiles)

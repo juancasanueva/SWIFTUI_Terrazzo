@@ -9,6 +9,14 @@ enum CleanBackground: String, Codable, CaseIterable, Sendable {
     case graphite, mist, stone
 }
 
+/// How the scrolling layout shows columns waiting off screen.
+enum OffScreenColumns: String, Codable, CaseIterable, Sendable {
+    /// A bar at the screen's edge with how many columns wait there.
+    case markers
+    /// The edge of the nearest waiting column, at screen edges with no other display beside them.
+    case peek
+}
+
 enum AppearanceChoice: String, Codable, CaseIterable, Sendable {
     case system, light, dark
 }
@@ -102,6 +110,7 @@ struct AppSettings: Codable, Equatable, Sendable {
     /// workspace always shows on the first of them that is connected.
     var workspaceDisplays: [String: DisplayPreference] = [:]
     var cleanBackground: CleanBackground = .graphite
+    var columnsOffScreen: OffScreenColumns = .markers
     var appearance: AppearanceChoice = .system
     /// Language code, or unset to follow the Mac.
     var language: String?

@@ -57,6 +57,8 @@ struct TilingPolicy: Equatable, Sendable {
 struct ScreenGeometry: Equatable, Sendable {
     var key: WorkspaceKey
     var area: CGRect
+    /// Sides where the scrolling layout shows the edge of a waiting column instead of a marker.
+    var peek: Set<Direction> = []
 }
 
 struct TilingContext {
@@ -490,9 +492,10 @@ struct TilingState: Equatable {
         guard isScrolling(key, context: context), let area = area(of: key, context: context),
             let workspace = workspaces[key], !workspace.tiles.isEmpty
         else { return nil }
+        let peek = context.screens.first { $0.key == key }?.peek ?? []
         return ScrollingStrip.layout(
             tiles: workspace.tiles, focusedTile: workspace.activeTile, previousFirst: workspace.firstColumn,
-            area: area, gap: context.policy.gap)
+            area: area, gap: context.policy.gap, peek: peek)
     }
 
     /// Slots of scrolling-layout columns waiting off screen. Overlays and previews leave them out.
@@ -535,7 +538,7 @@ struct TilingState: Equatable {
             let strip = stripLayout(on: screen.key, context: context)
             if let strip { workspaces[screen.key]?.firstColumn = strip.firstColumn }
             for (slot, tile) in workspace.tiles.enumerated() {
-                if strip?.offScreen.contains(slot) == true {
+                if strip?.offScreen.contains(slot) == true, strip?.peeking.contains(slot) != true {
                     for id in tile.windows {
                         if id == workspace.zoomed {
                             plan.placements.append(Placement(id: id, frame: full))
@@ -545,7 +548,8 @@ struct TilingState: Equatable {
                     }
                     continue
                 }
-                plan.showing.append(tile.windows[0])
+                // A peeking column isn't showing: it is only placed where its edge can be seen.
+                if strip?.peeking.contains(slot) != true { plan.showing.append(tile.windows[0]) }
                 for id in tile.windows {
                     plan.placements.append(
                         Placement(id: id, frame: id == workspace.zoomed ? full : frames[slot]))

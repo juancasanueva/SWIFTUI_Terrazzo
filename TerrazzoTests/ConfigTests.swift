@@ -57,6 +57,15 @@ struct ConfigTests {
         #expect(settings.gap == 12)
     }
 
+    @Test func columnsOffScreenShowMarkersUnlessSetToPeek() throws {
+        #expect(AppSettings().columnsOffScreen == .markers)
+
+        let url = try temporaryDirectory().appendingPathComponent("settings.json")
+        try Data(#"{"columnsOffScreen": "peek"}"#.utf8).write(to: url)
+        let settings = try ConfigFile(url: url, defaults: AppSettings()).load()
+        #expect(settings.columnsOffScreen == .peek)
+    }
+
     @Test func resizeStepDefaultsToFivePercent() {
         #expect(AppSettings().resizeStep == 5)
         #expect(AppSettings().resolvedResizeStep == 0.05)

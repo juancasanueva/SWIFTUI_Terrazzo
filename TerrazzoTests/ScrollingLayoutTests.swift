@@ -9,11 +9,11 @@ struct ScrollingLayoutTests {
     let leftArea = CGRect(x: 0, y: 0, width: 1920, height: 1080)
     let rightArea = CGRect(x: 1920, y: 0, width: 1920, height: 1080)
 
-    private func context(gap: CGFloat = 0, oneScreen: Bool = true) -> TilingContext {
+    private func context(gap: CGFloat = 0, oneScreen: Bool = true, peek: Set<Direction> = []) -> TilingContext {
         var policy = TilingPolicy(gap: gap)
         policy.kind = .scrolling
         policy.kindIsChosen = true
-        var screens = [ScreenGeometry(key: left, area: leftArea)]
+        var screens = [ScreenGeometry(key: left, area: leftArea, peek: peek)]
         if !oneScreen { screens.append(ScreenGeometry(key: right, area: rightArea)) }
         return TilingContext(screens: screens, policy: policy, minimumSize: { _ in .zero })
     }
@@ -668,5 +668,72 @@ struct ScrollingLayoutTests {
         scrolling.toggleZoom(3, context: context())
         #expect(scrolling.waitingColumns(on: left, context: context()) == nil)
     }
-}
 
+    // MARK: Peeking
+
+    @Test func waitingColumnsPeekInAStripLeftAtEachPeekingEdge() {
+        let ctx = context(peek: [.left, .right])
+        var state = filled([1, 2, 3], context: ctx)
+        _ = state.reconcile(snapshot([1, 2, 3], focused: 1), context: ctx)
+        let strip = state.stripLayout(on: left, context: ctx)
+        // Columns share the screen less the two strips, so two halves still fit between them.
+        #expect(strip?.frames[0] == CGRect(x: 40, y: 0, width: 920, height: 1080))
+        #expect(strip?.frames[1] == CGRect(x: 960, y: 0, width: 920, height: 1080))
+        // Column 3 waits right, its left edge showing in the strip at the screen's right edge.
+        #expect(strip?.frames[2] == CGRect(x: 1880, y: 0, width: 920, height: 1080))
+        #expect(strip?.offScreen == [2])
+        #expect(strip?.peeking == [2])
+    }
+
+    @Test func aStripThatFitsLeavesNoRoomForPeeking() {
+        let state = filled([1, 2], context: context(peek: [.left, .right]))
+        let strip = state.stripLayout(on: left, context: context(peek: [.left, .right]))
+        #expect(strip?.frames[0] == CGRect(x: 0, y: 0, width: 960, height: 1080))
+        #expect(strip?.peeking == [])
+    }
+
+    @Test func onlyTheNearestWaitingColumnPeeksAndTheRestStayParked() {
+        let ctx = context(peek: [.left, .right])
+        var state = filled([1, 2, 3, 4, 5], context: ctx)
+        _ = state.reconcile(snapshot([1, 2, 3, 4, 5], focused: 3), context: ctx)
+        let plan = state.plan(context: ctx)
+        // 2 and 3 show, 1 peeks on the left, 4 peeks on the right, 5 waits parked.
+        #expect(plan.placements.first { $0.id == 1 }?.frame == CGRect(x: -880, y: 0, width: 920, height: 1080))
+        #expect(plan.placements.first { $0.id == 4 }?.frame == CGRect(x: 1880, y: 0, width: 920, height: 1080))
+        #expect(plan.parked == [5])
+        #expect(!plan.showing.contains(1) && !plan.showing.contains(4))
+    }
+
+    @Test func clickingAPeekingColumnScrollsToIt() {
+        let ctx = context(peek: [.left, .right])
+        var state = filled([1, 2, 3], context: ctx)
+        _ = state.reconcile(snapshot([1, 2, 3], focused: 1), context: ctx)
+        _ = state.plan(context: ctx)
+        _ = state.reconcile(snapshot([1, 2, 3], focused: 3), context: ctx)
+        let strip = state.stripLayout(on: left, context: ctx)
+        #expect(strip?.offScreen == [0])
+        #expect(strip?.peeking == [0])
+    }
+
+    @Test func peekingEdgesShowNoMarkerAndOtherEdgesKeepTheirs() {
+        let ctx = context(peek: [.left])
+        var state = filled([1, 2, 3, 4, 5], context: ctx)
+        _ = state.reconcile(snapshot([1, 2, 3, 4, 5], focused: 3), context: ctx)
+        _ = state.plan(context: ctx)
+        #expect(state.waitingColumns(on: left, context: ctx) == WaitingColumns(left: 1, right: 2))
+        #expect(state.edgeMarkers(on: left, context: ctx) == WaitingColumns(left: 0, right: 2))
+        #expect(state.edgeMarkers(on: left, context: context()) == state.waitingColumns(on: left, context: context()))
+    }
+
+    @Test func columnsPeekOnlyAtEdgesThatTouchNoOtherDisplay() {
+        let main = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+        #expect(ScrollingStrip.peekSides(display: main, others: []) == [.left, .right])
+        #expect(ScrollingStrip.peekSides(display: main, others: [rightArea]) == [.left])
+        // A display beside it, even offset up or down, would show what runs past the edge.
+        let lowerLeft = CGRect(x: -1440, y: 600, width: 1440, height: 900)
+        #expect(ScrollingStrip.peekSides(display: main, others: [lowerLeft]) == [.right])
+        // One above leaves both sides free.
+        let above = CGRect(x: 0, y: -1080, width: 1920, height: 1080)
+        #expect(ScrollingStrip.peekSides(display: main, others: [above]) == [.left, .right])
+    }
+}

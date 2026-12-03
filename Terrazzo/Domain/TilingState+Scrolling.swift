@@ -121,6 +121,15 @@ extension TilingState {
         return WaitingColumns(left: first, right: columns.count - 1 - last)
     }
 
+    /// Columns waiting on each side that get a marker: sides where a waiting column peeks need none.
+    func edgeMarkers(on key: WorkspaceKey, context: TilingContext) -> WaitingColumns? {
+        guard var waiting = waitingColumns(on: key, context: context) else { return nil }
+        let peek = context.screens.first { $0.key == key }?.peek ?? []
+        if peek.contains(.left) { waiting.left = 0 }
+        if peek.contains(.right) { waiting.right = 0 }
+        return waiting
+    }
+
     /// The window to focus to scroll one column toward a side: the top window of the nearest column waiting there.
     func nearestWaitingWindow(on key: WorkspaceKey, side: Direction, context: TilingContext) -> WindowID? {
         guard let waiting = waitingColumns(on: key, context: context), let workspace = workspaces[key] else {

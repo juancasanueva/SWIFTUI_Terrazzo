@@ -89,7 +89,7 @@ Shortcuts follow a key's physical position, and they apply in every app while Te
 ## How it works
 
 - **Layouts:** Grid, Columns, Rows, Side and Scrolling, with variations for ultrawide and vertical monitors. Each screen keeps its own layout, window count and sizes.
-- **Scrolling:** windows sit in columns on a strip that can be wider than the screen, with no window limit. A window alone on the workspace fills the screen; with more, each new window opens in a column after the one you're in, half the screen wide. Focusing a column off screen moves the view just enough to show it whole; columns that don't fit wait parked in a screen corner, like other workspaces' windows. A small bar at each side of the screen with columns waiting shows how many; click it to scroll one column that way. A column can hold several windows one above the other. Which windows share a column, and column widths, aren't kept when Terrazzo restarts.
+- **Scrolling:** windows sit in columns on a strip that can be wider than the screen, with no window limit. A window alone on the workspace fills the screen; with more, each new window opens in a column after the one you're in, half the screen wide. Focusing a column off screen moves the view just enough to show it whole; columns that don't fit wait parked in a screen corner, like other workspaces' windows. A small bar at each side of the screen with columns waiting shows how many; click it to scroll one column that way. Set *Scrolling columns off screen* to *Peek at the edge* to see the edge of the nearest waiting column instead, in a thin strip at that side of the screen; click it to scroll there. A side that touches another monitor keeps the bar, so the column can't spill onto that monitor. A column can hold several windows one above the other. Which windows share a column, and column widths, aren't kept when Terrazzo restarts.
 - **Stacks:** when a screen is full, a new window stacks on the tile you're working in. Focus a window first to choose which tile, or set "When a screen is full" to float new windows instead.
 - **Minimum sizes:** an app that refuses to shrink has its minimum learned, and split lines move to make room. If it still doesn't fit, it stacks or floats. Settings → Apps lists these and can forget them.
 - **Excluded apps:** untick the app's switch in the menu-bar panel to leave its windows where you put them.
@@ -144,6 +144,7 @@ Settings are plain JSON in `~/.config/terrazzo/`, or `$XDG_CONFIG_HOME/terrazzo/
 | `resizeStep` | Percent of the screen moved by one resize press, 0.5 to 25 |
 | `whenFull` | `stack` or `floatInMiddle` |
 | `movingIntoFull` | `swap` or `stackOnTop` |
+| `columnsOffScreen` | How the Scrolling layout shows columns off screen: `markers`, a bar with how many wait at that side, or `peek`, the edge of the nearest one. Sides that touch another monitor always use the bar |
 | `highlight.style` | `none`, `activeBorder`, `allBorders` or `glow` |
 | `highlight.cornerRadius` | Corner radius of the windows being outlined. Standard windows measure about 16 |
 | `stackBar.hoverDelay` | Seconds resting on a bar before the panel opens, 0 to 10 |
