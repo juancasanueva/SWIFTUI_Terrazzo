@@ -171,17 +171,121 @@ struct DwindleLayoutTests {
         #expect(placed[9] == CGRect(x: 960, y: 540, width: 960, height: 540))
     }
 
-    @Test func tilesKeepEvenSizes() {
+    // MARK: Sizes
+
+    @Test func eachSplitHasABarBetweenItsSides() {
+        let state = filled([1, 2, 3])
+        #expect(state.dividers(on: left, context: context()) == [
+            LayoutDivider(slot: 0, movesHorizontally: true, frame: CGRect(x: 960, y: 0, width: 0, height: 1080)),
+            LayoutDivider(slot: 1, movesHorizontally: false, frame: CGRect(x: 960, y: 540, width: 960, height: 0)),
+        ])
+        let gapped = filled([1, 2], context: context(gap: 8))
+        #expect(gapped.dividers(on: left, context: context(gap: 8)) == [
+            LayoutDivider(slot: 0, movesHorizontally: true, frame: CGRect(x: 956, y: 8, width: 8, height: 1064))
+        ])
+    }
+
+    @Test func draggingABarMovesItsSplit() {
+        var state = filled([1, 2, 3])
+        let root = DividerID(key: left, slot: 0, movesHorizontally: true)
+        let result1 = state.moveDivider(root, to: 1200, context: context())
+        #expect(result1)
+        var placed = frames(&state)
+        #expect(placed[1] == CGRect(x: 0, y: 0, width: 1200, height: 1080))
+        #expect(placed[2] == CGRect(x: 1200, y: 0, width: 720, height: 540))
+        #expect(placed[3] == CGRect(x: 1200, y: 540, width: 720, height: 540))
+
+        let inner = DividerID(key: left, slot: 1, movesHorizontally: false)
+        let result2 = state.moveDivider(inner, to: 300, context: context())
+        #expect(result2)
+        placed = frames(&state)
+        #expect(placed[2] == CGRect(x: 1200, y: 0, width: 720, height: 300))
+        #expect(placed[3] == CGRect(x: 1200, y: 300, width: 720, height: 780))
+    }
+
+    @Test func resizeKeysMoveTheActiveWindowsEdge() {
+        // Toward a neighbor the window grows.
+        var state = filled([1, 2, 3])
+        let result3 = state.nudge(1, direction: .right, context: context())
+        #expect(result3.isEmpty)
+        #expect(frames(&state)[1] == CGRect(x: 0, y: 0, width: 1056, height: 1080))
+        // With none that way, the opposite edge comes in and the window shrinks.
+        state = filled([1, 2, 3])
+        let result4 = state.nudge(1, direction: .left, context: context())
+        #expect(result4.isEmpty)
+        #expect(frames(&state)[1] == CGRect(x: 0, y: 0, width: 864, height: 1080))
+        // An edge moves the nearest split on that side.
+        state = filled([1, 2, 3])
+        let result5 = state.nudge(2, direction: .down, context: context())
+        #expect(result5.isEmpty)
+        var placed = frames(&state)
+        #expect(placed[2] == CGRect(x: 960, y: 0, width: 960, height: 594))
+        #expect(placed[3] == CGRect(x: 960, y: 594, width: 960, height: 486))
+        state = filled([1, 2, 3])
+        let result6 = state.nudge(3, direction: .left, context: context())
+        #expect(result6.isEmpty)
+        placed = frames(&state)
+        #expect(placed[1] == CGRect(x: 0, y: 0, width: 864, height: 1080))
+        #expect(placed[3] == CGRect(x: 864, y: 540, width: 1056, height: 540))
+    }
+
+    @Test func draggingAWindowsEdgeMovesItsSplit() {
         var state = filled([1, 2])
-        #expect(state.dividers(on: left, context: context()).isEmpty)
-        let nudged = state.nudge(1, direction: .right, context: context())
-        let stepped = state.step(1, grow: true, context: context())
-        let dragged = state.dragEdges(of: 1, deltas: EdgeDeltas(maxX: 100), context: context())
-        #expect(nudged.isEmpty)
-        #expect(stepped.isEmpty)
-        #expect(!dragged)
+        let result7 = state.dragEdges(of: 2, deltas: EdgeDeltas(minX: -160), context: context())
+        #expect(result7)
+        let placed = frames(&state)
+        #expect(placed[1] == CGRect(x: 0, y: 0, width: 800, height: 1080))
+        #expect(placed[2] == CGRect(x: 800, y: 0, width: 1120, height: 1080))
+        // A lone window has no split to move.
+        var lone = filled([1])
+        let result8 = lone.dragEdges(of: 1, deltas: EdgeDeltas(maxX: -100), context: context())
+        #expect(!result8)
+    }
+
+    @Test func noWindowGetsSmallerThanItsMinimum() {
+        var state = filled([1, 2])
+        let root = DividerID(key: left, slot: 0, movesHorizontally: true)
+        let result9 = state.moveDivider(root, to: 50, context: context())
+        #expect(result9)
+        #expect(abs((frames(&state)[1]?.width ?? 0) - LayoutEngine.resizeFloor.width) < 0.01)
+        // Already at its minimum: nothing more to give.
+        let result10 = state.moveDivider(root, to: 40, context: context())
+        #expect(!result10)
+        let result11 = state.nudge(1, direction: .left, context: context())
+        #expect(result11 == [.minimumSize])
+    }
+
+    @Test func resetSizesEvensTheSplitsAndKeepsTheirDirections() {
+        var state = filled([1, 2, 3])
+        state.toggleSplit(of: 3, context: context())
+        #expect(!state.hasCustomSizes(on: left))
+        _ = state.nudge(1, direction: .right, context: context())
+        #expect(state.hasCustomSizes(on: left))
+        state.resetSizes(on: left)
+        #expect(!state.hasCustomSizes(on: left))
         let placed = frames(&state)
         #expect(placed[1] == CGRect(x: 0, y: 0, width: 960, height: 1080))
+        #expect(placed[3] == CGRect(x: 1440, y: 0, width: 480, height: 1080))
+    }
+
+    @Test func sizesStayWhenAnotherWindowOpensOrCloses() {
+        var state = filled([1, 2])
+        _ = state.nudge(1, direction: .right, context: context())
+        _ = state.reconcile(snapshot([1, 2, 3], focused: 3), context: context())
+        var placed = frames(&state)
+        #expect(placed[1] == CGRect(x: 0, y: 0, width: 1056, height: 1080))
+        #expect(placed[3] == CGRect(x: 1056, y: 540, width: 864, height: 540))
+        _ = state.reconcile(snapshot([1, 3], focused: 3), context: context())
+        placed = frames(&state)
+        #expect(placed[1] == CGRect(x: 0, y: 0, width: 1056, height: 1080))
+        #expect(placed[3] == CGRect(x: 1056, y: 0, width: 864, height: 1080))
+    }
+
+    @Test func biggerAndSmallerStillDoNothing() {
+        var state = filled([1, 2])
+        let result12 = state.step(1, grow: true, context: context())
+        #expect(result12.isEmpty)
+        #expect(frames(&state)[1] == CGRect(x: 0, y: 0, width: 960, height: 1080))
     }
 
     @Test func stacksStillTakeTurnsInATile() {

@@ -557,12 +557,16 @@ struct TilingState: Equatable {
     }
 
     /// The dividers that can be dragged on a screen. In Focus and Clean Space windows aren't in their slots.
-    /// Scrolling columns change width by steps instead, and dwindle splits stay even.
+    /// Scrolling columns change width by steps instead. Dwindle has one per split.
     func dividers(on key: WorkspaceKey, context: TilingContext) -> [LayoutDivider] {
         guard let area = area(of: key, context: context), let workspace = workspaces[key],
             !workspace.tiles.isEmpty, workspace.zoomed == nil, workspace.cleanSet == nil,
-            !isScrolling(key, context: context), !isDwindle(key, context: context)
+            !isScrolling(key, context: context)
         else { return [] }
+        if isDwindle(key, context: context) {
+            let splits = SplitTree.synced(workspace.splits, count: workspace.tiles.count)
+            return splits?.dividers(in: area, gap: context.policy.gap) ?? []
+        }
         let shape = LayoutEngine.shape(
             kind: resolvedKind(workspace, area: area, policy: context.policy), count: workspace.tiles.count,
             area: area, main: context.policy.main, overrides: workspace.overrides)
@@ -883,7 +887,9 @@ struct TilingState: Equatable {
     // MARK: Sizes
 
     mutating func dragEdges(of id: WindowID, deltas: EdgeDeltas, context: TilingContext) -> Bool {
-        if let key = key(of: id), isDwindle(key, context: context) { return false }
+        if let key = key(of: id), isDwindle(key, context: context) {
+            return dragSplits(of: id, deltas: deltas, on: key, context: context)
+        }
         return withResizeTarget(id, context: context) { state, key, slot, area, kind, count, minimums in
             LayoutEngine.moveEdges(
                 slot: slot, kind: kind, count: count, area: area, main: context.policy.main,
@@ -903,7 +909,7 @@ struct TilingState: Equatable {
     }
 
     mutating func step(_ id: WindowID, grow: Bool, context: TilingContext) -> [Notice] {
-        // Dwindle splits stay even.
+        // Dwindle splits move with their bars and the resize arrows only.
         if let key = key(of: id), isDwindle(key, context: context) { return [] }
         let result = withResizeTarget(id, context: context) { state, key, slot, area, kind, count, minimums in
             LayoutEngine.step(
@@ -921,7 +927,7 @@ struct TilingState: Equatable {
         guard let key = key(of: id), let workspace = workspaces[key], workspace.zoomed == nil,
             workspace.cleanSet == nil,
             let slot = workspace.tiles.firstIndex(where: { $0.windows.contains(id) }),
-            let area = area(of: key, context: context), !isDwindle(key, context: context)
+            let area = area(of: key, context: context)
         else { return [] }
         let frames = slotFrames(on: key, context: context)
         guard let frame = frames[safe: slot] else { return [] }
@@ -970,11 +976,54 @@ struct TilingState: Equatable {
     }
 
     func hasCustomSizes(on key: WorkspaceKey) -> Bool {
-        !(workspaces[key]?.overrides.isEmpty ?? true)
+        !(workspaces[key]?.overrides.isEmpty ?? true) || workspaces[key]?.splits?.isUneven == true
     }
 
     mutating func resetSizes(on key: WorkspaceKey) {
         workspaces[key]?.overrides = SizeOverrides()
+        let evened = workspaces[key]?.splits?.evened
+        workspaces[key]?.splits = evened
+    }
+
+    /// Moves the dwindle splits along the window's edges, as far as the windows' minimum sizes let them.
+    /// A window already smaller than its minimum doesn't shrink further. True when a split moved.
+    private mutating func dragSplits(
+        of id: WindowID, deltas: EdgeDeltas, on key: WorkspaceKey, context: TilingContext
+    ) -> Bool {
+        guard let workspace = workspaces[key], let area = area(of: key, context: context),
+            let slot = workspace.tiles.firstIndex(where: { $0.windows.contains(id) }),
+            var splits = SplitTree.synced(workspace.splits, count: workspace.tiles.count)
+        else { return false }
+        let gap = context.policy.gap
+        let minimums = slotMinimums(workspace.tiles, context: context)
+        var moved = false
+        let edges: [(Direction, CGFloat)] = [
+            (.left, deltas.minX), (.right, deltas.maxX), (.up, deltas.minY), (.down, deltas.maxY),
+        ]
+        for (side, delta) in edges where delta != 0 {
+            guard let full = splits.movingEdge(of: slot, side: side, by: delta, in: area, gap: gap) else { continue }
+            // Sizes change in proportion to the move, so the furthest allowed share of it is found directly.
+            let before = splits.frames(in: area, gap: gap)
+            let after = full.frames(in: area, gap: gap)
+            var share: CGFloat = 1
+            for (index, (old, new)) in zip(before, after).enumerated() {
+                let minimum = minimums[index] ?? .zero
+                for (was, now, least) in [
+                    (old.width, new.width, minimum.width), (old.height, new.height, minimum.height),
+                ] where now < was {
+                    let floor = min(was, least)
+                    share = min(share, max(was - floor, 0) / (was - now))
+                }
+            }
+            guard abs(delta * share) >= 0.5,
+                let allowed = share == 1
+                    ? full : splits.movingEdge(of: slot, side: side, by: delta * share, in: area, gap: gap)
+            else { continue }
+            splits = allowed
+            moved = true
+        }
+        if moved { workspaces[key]?.splits = splits }
+        return moved
     }
 
     // MARK: Geometry
