@@ -8,6 +8,8 @@ struct OverlayModel {
     var focused: WindowID?
     var noPeekOn: Bool
     var frontFrames: (WindowID) -> CGRect?
+    /// Where a window sliding along a scrolling strip is now; nil for a window that isn't sliding.
+    var slidingFrame: (WindowID) -> CGRect? = { _ in nil }
 }
 
 extension NSColor {
@@ -133,7 +135,7 @@ final class OverlayCenter {
                     workspace.cleanSet
                     ?? workspace.tiles.enumerated().compactMap { waiting.contains($0) ? nil : $1.windows.first }
                 for id in showing where style != .activeBorder && style != .glow || id == model.focused {
-                    if let frame = model.frontFrames(id) { wanted[id] = frame }
+                    if let frame = model.slidingFrame(id) ?? model.frontFrames(id) { wanted[id] = frame }
                 }
             }
         }
@@ -144,7 +146,7 @@ final class OverlayCenter {
         let color = NSColor(hex: model.settings.highlight.color) ?? .systemOrange
         let width = CGFloat(model.settings.highlight.width)
         for (id, frame) in wanted {
-            let outset = style == .glow ? 16 : width
+            let outset = Self.borderOutset(model.settings.highlight)
             let rect = frame.insetBy(dx: -outset, dy: -outset)
             let panel = borders[id] ?? Self.makePanel(rect)
             borders[id] = panel
@@ -168,6 +170,20 @@ final class OverlayCenter {
             view.layer?.addSublayer(ring)
             panel.order(.above, relativeTo: Int(id))
         }
+    }
+
+    /// How far a border panel reaches past its window: the ring, or the room a glow needs.
+    private static func borderOutset(_ highlight: AppSettings.Highlight) -> CGFloat {
+        highlight.style == .glow ? 16 : CGFloat(highlight.width)
+    }
+
+    /// Keeps a window's border and bar with it while it slides, a step at a time.
+    func follow(_ id: WindowID, to frame: CGRect, highlight: AppSettings.Highlight) {
+        if let panel = borders[id] {
+            let outset = Self.borderOutset(highlight)
+            panel.setFrame(Displays.toAppKit(frame.insetBy(dx: -outset, dy: -outset)), display: false)
+        }
+        grips[id]?.follow(frame)
     }
 
     // MARK: Curtains
@@ -219,7 +235,9 @@ final class OverlayCenter {
             let frames = model.state.slotFrames(on: screen.key, context: model.context)
             let waiting = model.state.offScreenSlots(on: screen.key, context: model.context)
             for (index, tile) in workspace.tiles.enumerated() where !waiting.contains(index) {
-                guard let shown = tile.windows.first, let frame = frames[safe: index] else { continue }
+                guard let shown = tile.windows.first,
+                    let frame = model.slidingFrame(shown) ?? frames[safe: index]
+                else { continue }
                 let isActive = tile.windows.contains { $0 == model.focused }
                 // A plain inactive tile has nothing to show.
                 guard isActive || tile.windows.count > 1 else { continue }

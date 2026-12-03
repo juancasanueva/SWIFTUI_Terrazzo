@@ -1009,6 +1009,13 @@ final class AppController {
         return started
     }
 
+    /// Where a sliding window is now, so its border and bar can stay with it.
+    private func slidingFrame(of id: WindowID) -> CGRect? {
+        guard let entry = slides[id] else { return nil }
+        if entry.arrived { return entry.slide.to }
+        return entry.slide.frame(at: (ContinuousClock.now - entry.start) / StripSlides.duration)
+    }
+
     /// Moves every sliding window a step about every frame until all have arrived, then lets a pass settle
     /// them: it parks columns that slid off screen and fixes any window that didn't keep up.
     private func runSlides() {
@@ -1018,13 +1025,16 @@ final class AppController {
                 let stepStart = ContinuousClock.now
                 for (id, entry) in slides where !entry.arrived {
                     let progress = (stepStart - entry.start) / StripSlides.duration
-                    ax.slide(id, to: entry.slide.frame(at: progress).origin)
+                    let frame = entry.slide.frame(at: progress)
+                    ax.slide(id, to: frame.origin)
+                    overlays.follow(id, to: frame, highlight: settings.highlight)
                     if progress >= 1 { slides[id]?.arrived = true }
                 }
                 // Apps too slow to keep up would stutter: everything goes straight to its end instead.
                 if ContinuousClock.now - stepStart > .milliseconds(50) {
                     for (id, entry) in slides where !entry.arrived {
                         ax.slide(id, to: entry.slide.to.origin)
+                        overlays.follow(id, to: entry.slide.to, highlight: settings.highlight)
                         slides[id]?.arrived = true
                     }
                 }
@@ -1081,7 +1091,8 @@ final class AppController {
         overlays.update(
             OverlayModel(
                 settings: settings, state: state, context: context, focused: state.focused, noPeekOn: noPeekOn,
-                frontFrames: { [ax] id in ax.record(id)?.frame }),
+                frontFrames: { [ax] id in ax.record(id)?.frame },
+                slidingFrame: { [weak self] id in self?.slidingFrame(of: id) }),
             controller: self)
     }
 

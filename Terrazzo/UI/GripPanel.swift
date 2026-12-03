@@ -113,6 +113,12 @@ final class GripPanel: NSPanel {
         orderFrontRegardless()
     }
 
+    /// Keeps the bar above its window while the window slides.
+    func follow(_ frame: CGRect) {
+        anchor = frame
+        reposition()
+    }
+
     private func reposition() {
         let size: CGSize
         if model.expanded {
