@@ -180,7 +180,8 @@ struct MenuPanelView: View {
                 LayoutChoiceControls(
                     choice: choice,
                     onKind: { controller.setKind($0, on: key) },
-                    onCount: { controller.setCount($0, on: key) })
+                    onCount: { controller.setCount($0, on: key) },
+                    onColumnWidth: { controller.setColumnWidth($0, on: key) })
                 if choice.isVertical {
                     Text("Columns isn't available on a vertical screen.")
                         .font(.caption2).foregroundStyle(.secondary)

@@ -46,8 +46,8 @@ struct TilingPolicy: Equatable, Sendable {
     var resizeStep: CGFloat = 0.05
     /// How much of a waiting scrolling column shows at a peeking edge.
     var peekWidth: CGFloat = 40
-    /// The share of the screen a scrolling column takes until it is given a width of its own.
-    var columnWidth: CGFloat = ScrollingStrip.defaultWidth
+    /// How wide a scrolling column starts, on workspaces that haven't chosen their own.
+    var columnWidth: ScrollingColumnWidth = .half
 
     init(
         gap: CGFloat = 8, whenFull: FullScreenBehavior = .stack, movingIntoFull: MoveIntoFullBehavior = .swap
@@ -127,7 +127,9 @@ struct LayoutChoice: Equatable, Sendable {
     var count: Int
     var maxCount: Int
     var isVertical: Bool
-    /// True while the workspace has chosen neither a layout nor a window count of its own.
+    /// How wide the scrolling layout's columns start.
+    var columnWidth: ScrollingColumnWidth
+    /// True while the workspace has chosen no layout, window count or column width of its own.
     var followsDefaults: Bool
 }
 
@@ -136,6 +138,8 @@ struct Workspace: Equatable, Sendable {
     var overflow: [WindowID] = []
     var kind: LayoutKind?
     var count: Int?
+    /// In the scrolling layout, how wide columns start. Nil follows the policy.
+    var columnWidth: ScrollingColumnWidth?
     var overrides = SizeOverrides()
     var zoomed: WindowID?
     var cleanSet: [WindowID]?
@@ -386,7 +390,8 @@ struct TilingState: Equatable {
         return LayoutChoice(
             kind: kind, count: min(workspace.count ?? policy.count, maxCount), maxCount: maxCount,
             isVertical: Orientation(area: area) == .vertical,
-            followsDefaults: workspace.kind == nil && workspace.count == nil)
+            columnWidth: workspace.columnWidth ?? policy.columnWidth,
+            followsDefaults: workspace.kind == nil && workspace.count == nil && workspace.columnWidth == nil)
     }
 
     func limit(on key: WorkspaceKey, context: TilingContext) -> Int {
@@ -527,7 +532,7 @@ struct TilingState: Equatable {
         return ScrollingStrip.layout(
             tiles: workspace.tiles, focusedTile: workspace.activeTile, previousFirst: workspace.firstColumn,
             area: area, gap: context.policy.gap, peek: peek, peekWidth: context.policy.peekWidth,
-            defaultWidth: context.policy.columnWidth)
+            defaultWidth: (workspace.columnWidth ?? context.policy.columnWidth).fraction)
     }
 
     /// Where each window of a scrolling strip sits on it, on screen or off. Empty when the workspace isn't
@@ -824,6 +829,12 @@ struct TilingState: Equatable {
         workspaces[key, default: Workspace()].count = count
         normalize(key, pull: true, context: context)
         return []
+    }
+
+    /// Sets how wide scrolling columns start on a workspace. Columns given a width of their own keep it.
+    mutating func setColumnWidth(_ width: ScrollingColumnWidth, on key: WorkspaceKey, context: TilingContext) {
+        workspaces[key, default: Workspace()].columnWidth = width
+        normalize(key, pull: true, context: context)
     }
 
     mutating func setKind(_ kind: LayoutKind, on key: WorkspaceKey, context: TilingContext) {

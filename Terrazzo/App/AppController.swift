@@ -414,7 +414,10 @@ final class AppController {
     private func saveScreenPreferences(_ key: WorkspaceKey) {
         guard let workspace = state.workspaces[key] else { return }
         screens.set(
-            ScreenPreferences(kind: workspace.kind, count: workspace.count, overrides: workspace.overrides), for: key)
+            ScreenPreferences(
+                kind: workspace.kind, count: workspace.count, columnWidth: workspace.columnWidth,
+                overrides: workspace.overrides),
+            for: key)
         save(screens, to: screensFile)
     }
 
@@ -429,6 +432,7 @@ final class AppController {
         if let stored = screens.preferences(for: key) {
             workspace.kind = stored.kind
             workspace.count = stored.count
+            workspace.columnWidth = stored.columnWidth
             workspace.overrides = stored.overrides
         }
         return workspace
@@ -441,9 +445,10 @@ final class AppController {
                 continue
             }
             if workspace.kind != stored.kind || workspace.count != stored.count
-                || workspace.overrides != stored.overrides {
+                || workspace.columnWidth != stored.columnWidth || workspace.overrides != stored.overrides {
                 workspace.kind = stored.kind
                 workspace.count = stored.count
+                workspace.columnWidth = stored.columnWidth
                 workspace.overrides = stored.overrides
                 state.workspaces[key] = workspace
                 changed = true
@@ -912,7 +917,7 @@ final class AppController {
         policy.main = settings.mainSize
         policy.resizeStep = settings.resolvedResizeStep
         policy.peekWidth = settings.resolvedPeekWidth
-        policy.columnWidth = settings.scrollingColumnWidth.fraction
+        policy.columnWidth = settings.scrollingColumnWidth
         let learned = rules.learnedMinimums
         let screens = displays.map { display -> ScreenGeometry in
             let edges = settings.screenEdgesByDisplay[display.uuid] ?? settings.screenEdges
@@ -1288,6 +1293,13 @@ final class AppController {
     func setCount(_ count: Int, on key: WorkspaceKey) {
         hydrate(key)
         show(state.setCount(count, on: key, context: context()))
+        saveScreenPreferences(key)
+        apply()
+    }
+
+    func setColumnWidth(_ width: ScrollingColumnWidth, on key: WorkspaceKey) {
+        hydrate(key)
+        state.setColumnWidth(width, on: key, context: context())
         saveScreenPreferences(key)
         apply()
     }
