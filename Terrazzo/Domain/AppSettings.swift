@@ -17,6 +17,21 @@ enum OffScreenColumns: String, Codable, CaseIterable, Sendable {
     case peek
 }
 
+/// How wide a new scrolling-layout column starts, and so how many fit on the screen.
+enum ScrollingColumnWidth: String, Codable, CaseIterable, Sendable {
+    case third, half, twoThirds, full
+
+    /// The share of the screen.
+    var fraction: CGFloat {
+        switch self {
+        case .third: 1.0 / 3
+        case .half: 0.5
+        case .twoThirds: 2.0 / 3
+        case .full: 1
+        }
+    }
+}
+
 enum AppearanceChoice: String, Codable, CaseIterable, Sendable {
     case system, light, dark
 }
@@ -110,6 +125,7 @@ struct AppSettings: Codable, Equatable, Sendable {
     /// workspace always shows on the first of them that is connected.
     var workspaceDisplays: [String: DisplayPreference] = [:]
     var cleanBackground: CleanBackground = .graphite
+    var scrollingColumnWidth: ScrollingColumnWidth = .half
     var columnsOffScreen: OffScreenColumns = .markers
     /// How much of a waiting column shows at a peeking edge, in points.
     var peekWidth: Double = 40

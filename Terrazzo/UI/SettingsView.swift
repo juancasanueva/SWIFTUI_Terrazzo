@@ -118,6 +118,12 @@ private struct LayoutSettings: View {
                     Text("Swap").tag(MoveIntoFullBehavior.swap)
                     Text("Stack on top").tag(MoveIntoFullBehavior.stackOnTop)
                 }
+                Picker("Scrolling column width", selection: $controller.settings.scrollingColumnWidth) {
+                    Text("One-third").tag(ScrollingColumnWidth.third)
+                    Text("Half").tag(ScrollingColumnWidth.half)
+                    Text("Two-thirds").tag(ScrollingColumnWidth.twoThirds)
+                    Text("Whole screen").tag(ScrollingColumnWidth.full)
+                }
                 Picker("Scrolling columns off screen", selection: $controller.settings.columnsOffScreen) {
                     Text("Edge marker").tag(OffScreenColumns.markers)
                     Text("Peek at the edge").tag(OffScreenColumns.peek)
