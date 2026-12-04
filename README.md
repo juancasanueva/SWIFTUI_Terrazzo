@@ -137,7 +137,7 @@ Settings are plain JSON in `~/.config/terrazzo/`, or `$XDG_CONFIG_HOME/terrazzo/
   "workspaceDisplays": { "1": "@builtin", "2": "LG", "7": ["Odyssey", "@external"] },
   "screenEdges": { "top": 50, "left": 0, "bottom": 0, "right": 0 },
   "automaticUpdateChecks": false,
-  "onWorkspaceChange": ["/opt/homebrew/bin/sketchybar", "--trigger", "workspace_change", "FOCUSED_WORKSPACE={workspace}"]
+  "onWorkspaceChange": ["/opt/homebrew/bin/sketchybar", "--trigger", "terrazzo_workspace_change", "FOCUSED_WORKSPACE={workspace}"]
 }
 ```
 
@@ -193,6 +193,37 @@ $TERRAZZO --version
 Any other argument starting with `--` prints the usage and exits with status 2, without starting the app.
 
 Monitors are numbered in Mission Control's order, the same as SketchyBar's `arrangement-id`, so `--monitor <n>` and `%{monitor-appkit-nsscreen-screens-id}` can go straight into `display=<n>`. Floating windows and excluded apps belong to no workspace, so they aren't listed. Combine this with `onWorkspaceChange` to refresh a bar when workspaces change.
+
+### SketchyBar
+
+The [Sketchybar](Sketchybar) folder is a complete [SketchyBar](https://github.com/FelixKratz/SketchyBar) setup built on these commands. Each workspace, 1 to 9, is a pill on the monitor that shows it, with the icons of its apps; the focused one is highlighted, a click goes there, and the pills move with their workspaces when a monitor is plugged in or out. The front app sits beside them, hidden while Terrazzo itself has focus on an empty workspace.
+
+1. Install SketchyBar and the [sketchybar-app-font](https://github.com/kvndrsslr/sketchybar-app-font) the icons come from:
+
+   ```sh
+   brew install FelixKratz/formulae/sketchybar
+   curl -L -o ~/Library/Fonts/sketchybar-app-font.ttf \
+     https://github.com/kvndrsslr/sketchybar-app-font/releases/latest/download/sketchybar-app-font.ttf
+   ```
+
+2. Copy the folder, moving any SketchyBar setup you have aside first, then add the font's map of app names to icons:
+
+   ```sh
+   mv ~/.config/sketchybar ~/.config/sketchybar.backup 2>/dev/null
+   cp -R Sketchybar ~/.config/sketchybar
+   curl -L -o ~/.config/sketchybar/plugins/icon_map_upstream.sh \
+     https://github.com/kvndrsslr/sketchybar-app-font/releases/latest/download/icon_map.sh
+   ```
+
+3. Have Terrazzo tell the bar when the workspace changes, in `~/.config/terrazzo/settings.json`:
+
+   ```json
+   "onWorkspaceChange": ["/opt/homebrew/bin/sketchybar", "--trigger", "terrazzo_workspace_change", "FOCUSED_WORKSPACE={workspace}"]
+   ```
+
+4. Start the bar with `brew services start sketchybar`. Set the macOS menu bar to hide automatically (search System Settings for "menu bar") so the two don't overlap, and keep windows clear of the bar with `"screenEdges": { "top": 50 }` in Terrazzo's settings, or Settings → Layout → Screen edges.
+
+The scripts call Terrazzo at `/Applications/Terrazzo.app`; change `TERRAZZO` in `items/spaces.sh` and `plugins/space.sh` if it lives elsewhere. Colors are in `colors.sh`, and apps the font has no icon for can borrow one in `plugins/icon_map.sh`.
 
 ## Development
 
