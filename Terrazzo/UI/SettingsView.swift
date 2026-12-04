@@ -118,7 +118,7 @@ private struct LayoutSettings: View {
                     Text("Swap").tag(MoveIntoFullBehavior.swap)
                     Text("Stack on top").tag(MoveIntoFullBehavior.stackOnTop)
                 }
-                Picker("Scrolling column width", selection: $controller.settings.scrollingColumnWidth) {
+                Picker("Default scrolling column width", selection: $controller.settings.scrollingColumnWidth) {
                     ForEach(ScrollingColumnWidth.allCases, id: \.self) { width in
                         Text(width.title).tag(width)
                     }
