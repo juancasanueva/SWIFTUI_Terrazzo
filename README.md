@@ -52,16 +52,16 @@ Every shortcut can be changed or turned off in Settings → Keyboard, or in `sho
 | ⌃⇧ 1–9 | Move the active window to that workspace, and follow it there |
 | ⌃N ⌃⇧N | Next / previous window in this stack |
 | ⌃⇥ ⌃⇧⇥ | Tab View: every window, by screen. Hold ⌃, then release to switch |
-| ⌃O | Overview: every workspace of every screen, with its windows in place. Type to filter, arrows or ⇥ to pick, ↩ or click to go there, ⌘W to close the picked window, ⎋ to leave |
+| ⌃⌥O | Overview: every workspace of every screen, with its windows in place. Type to filter, arrows or ⇥ to pick, ↩ or click to go there, ⌘W to close the picked window, ⎋ to leave |
 | ⌃⌥] ⌃⌥[ | Activate the next / previous window on this screen |
 | ⌃⌥↩ | Make the active window primary |
-| ⌃T | Float the active window, or tile it again |
+| ⌃⌥T | Float the active window, or tile it again |
 | ⌃⌥⇧F | Always float this app |
-| ⌃F | Focus mode: fill the screen, or put it back |
+| ⌃⌥F | Focus mode: fill the screen, or put it back |
 | ⌃⌥D | No peek mode: fade everything but the active window |
 | ⌃⌥P | Clean Space: put the active window on a plain background |
 | ⌃⌥R | Retile |
-| ⌃L | Switch this screen to the next layout: Grid, Columns, Rows, Side, Scrolling, Dwindle |
+| ⌃⌥L | Switch this screen to the next layout: Grid, Columns, Rows, Side, Scrolling, Dwindle |
 | ⌃⌥⌘1–5 | Number of windows on this screen |
 | ⌃⌥W | Scrolling layout: change the column width: 1/3, 1/2, 2/3 |
 | ⌃⌥M | Scrolling layout: make the column full width, or put it back |
@@ -76,7 +76,7 @@ Shortcuts follow a key's physical position, and they apply in every app while Te
 
 - macOS uses ⌃ + arrows for Mission Control and for switching Spaces, and takes them first. Turn those off in System Settings → Keyboard → Keyboard Shortcuts → Mission Control.
 - ⌃⇥ is how browsers and many apps switch tabs.
-- ⌃F, ⌃N, ⌃O and ⌃T move the cursor, open a line or swap characters in shells and Mac text fields.
+- ⌃N moves the cursor down a line in shells and Mac text fields.
 
 ### Mouse
 
@@ -95,7 +95,7 @@ Shortcuts follow a key's physical position, and they apply in every app while Te
 - **Layouts:** Grid, Columns, Rows, Side, Scrolling and Dwindle, with variations for ultrawide and vertical monitors. Each screen keeps its own layout, window count and sizes.
 - **Scrolling:** windows sit in columns on a strip that can be wider than the screen, with no window limit. A window alone on the workspace fills the screen; with more, each new window opens in a column after the one you're in, as wide as *Scrolling column width*: half the screen, or set it to a third or two-thirds to fit more, or to the whole screen to see one window at a time. A workspace can choose its own with the 1/3, 1/2, 2/3 and 1 buttons that take the place of the window counts in its layout choices, in the menu bar panel and in Settings. ⌃⌥W and ⌃⌥M still change each column's width from there. Focusing a column off screen moves the view just enough to show it whole; columns that don't fit wait parked in a screen corner, like other workspaces' windows. A small bar at each side of the screen with columns waiting shows how many; click it to scroll one column that way. Set *Scrolling columns off screen* to *Peek at the edge* to see the edge of the nearest waiting column instead, in a strip at that side of the screen as wide as *Peek width*; click it to scroll there. A side that touches another monitor keeps the bar, so the column can't spill onto that monitor. Scrolling slides the windows to their new place, and columns coming in or going off slide across edges with no monitor beside them; turn this off with *Animate scrolling*, and it is off while macOS's Reduce Motion is on. A column can hold several windows one above the other. Which windows share a column, and column widths, aren't kept when Terrazzo restarts.
 - **Dwindle:** each new window takes half of the active window's tile, side by side when the tile is wider than tall and one above the other otherwise, so windows spiral inward as they open, with no window limit. Closing a window gives its space to the window or windows it split from. Turn the split holding the active window the other way, or swap its two sides, with the Dwindle keys. Splits start even; drag the bar between two windows, or use the resize keys, to move the nearest split, and *Reset sizes* evens them again. Switching a screen to Dwindle lays its windows out as if they had opened in order. How windows split, and their sizes, aren't kept when Terrazzo restarts.
-- **Overview:** ⌃O covers each screen with its workspaces, top to bottom: the one showing and every one holding windows, each a small copy of the screen with its windows where the layout puts them. Columns of the Scrolling layout waiting off screen continue beside it. Minimized windows sit in a row under their workspace. Windows show live pictures when Terrazzo may record the screen, and their app icon and title otherwise; the first time it opens, macOS asks for Screen Recording. Typing dims the windows whose title and app don't match; arrows move to the nearest window, ⇥ and ⇧⇥ go through the matching ones in order. ↩ or a click goes to that workspace and focuses the window, ⌘W closes the picked window and keeps the Overview open, and ⎋, ⌃O or a click on the background leaves it.
+- **Overview:** ⌃⌥O covers each screen with its workspaces, top to bottom: the one showing and every one holding windows, each a small copy of the screen with its windows where the layout puts them. Columns of the Scrolling layout waiting off screen continue beside it. Minimized windows sit in a row under their workspace. Windows show live pictures when Terrazzo may record the screen, and their app icon and title otherwise; the first time it opens, macOS asks for Screen Recording. Typing dims the windows whose title and app don't match; arrows move to the nearest window, ⇥ and ⇧⇥ go through the matching ones in order. ↩ or a click goes to that workspace and focuses the window, ⌘W closes the picked window and keeps the Overview open, and ⎋, ⌃⌥O or a click on the background leaves it.
 - **Stacks:** when a screen is full, a new window stacks on the tile you're working in. Focus a window first to choose which tile, or set "When a screen is full" to float new windows instead.
 - **Minimum sizes:** an app that refuses to shrink has its minimum learned, and split lines move to make room. If it still doesn't fit, it stacks or floats. Settings → Apps lists these and can forget them.
 - **Excluded apps:** untick the app's switch in the menu-bar panel to leave its windows where you put them.
@@ -169,7 +169,7 @@ The rest of the settings are in `Terrazzo/Domain/AppSettings.swift`.
 Keys are `ctrl`, `opt`, `shift` and `cmd` joined with `+`, and `off` disables a shortcut. Action names are the cases of `ShortcutAction` in `Terrazzo/Domain/Shortcuts.swift`.
 
 ```json
-{ "prefix": "ctrl+opt", "bindings": { "retile": "ctrl+opt+t", "noPeek": "off", "tabView": "cmd+e" } }
+{ "prefix": "ctrl+opt", "bindings": { "retile": "ctrl+opt+y", "noPeek": "off", "tabView": "cmd+e" } }
 ```
 
 `prefix` applies to the shortcuts that start with ⌃⌥ in the table above, other than resizing, keeping their own Shift. It can be `ctrl+opt`, `opt+cmd` or `ctrl+shift`. Shortcuts you set yourself don't change with it.

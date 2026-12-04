@@ -138,14 +138,15 @@ struct OverviewLayoutTests {
         #expect(OverviewNavigation.neighbor(of: 1, direction: .left, among: cards) == nil)
     }
 
-    @Test func theOverviewKeyIsControlOWhateverThePrefix() {
+    @Test func theOverviewKeyIsControlOptionOWhateverThePrefix() {
+        let overviewKey = KeyCombo(key: .o, modifiers: [.control, .option])
         var map = ShortcutMap()
-        #expect(map.combo(for: .overview) == KeyCombo(key: .o, modifiers: .control))
+        #expect(map.combo(for: .overview) == overviewKey)
         for prefix in ShortcutPrefix.allCases {
             map.prefix = prefix
-            #expect(map.combo(for: .overview) == KeyCombo(key: .o, modifiers: .control))
+            #expect(map.combo(for: .overview) == overviewKey)
             let others = ShortcutAction.allCases.filter { $0 != .overview }.compactMap { map.combo(for: $0) }
-            #expect(!others.contains(KeyCombo(key: .o, modifiers: .control)))
+            #expect(!others.contains(overviewKey))
         }
     }
 

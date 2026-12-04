@@ -264,23 +264,32 @@ struct ConfigTests {
         #expect(map.combo(for: .previousInTile)?.symbols == "⌃⇧N")
     }
 
-    @Test func floatingUsesControlTWhateverThePrefix() {
+    @Test func floatingUsesControlOptionTWhateverThePrefix() {
         var map = ShortcutMap()
-        #expect(map.combo(for: .float)?.symbols == "⌃T")
-        map.prefix = .optionCommand
-        #expect(map.combo(for: .float)?.symbols == "⌃T")
+        #expect(map.combo(for: .float)?.symbols == "⌃⌥T")
+        for prefix in ShortcutPrefix.allCases {
+            map.prefix = prefix
+            #expect(map.combo(for: .float)?.symbols == "⌃⌥T")
+            let others = ShortcutAction.allCases.filter { $0 != .float }.compactMap { map.combo(for: $0) }
+            #expect(!others.contains(KeyCombo(key: .t, modifiers: [.control, .option])))
+        }
     }
 
     @Test func alwaysFloatKeepsItsOwnKeys() {
         #expect(ShortcutMap().combo(for: .alwaysFloat)?.symbols == "⌃⌥⇧F")
     }
 
-    @Test func focusModeUsesControlFWhateverThePrefix() {
+    @Test func focusModeUsesControlOptionFWhateverThePrefix() {
         var map = ShortcutMap()
-        #expect(map.combo(for: .focus)?.symbols == "⌃F")
+        #expect(map.combo(for: .focus)?.symbols == "⌃⌥F")
         map.prefix = .optionCommand
-        #expect(map.combo(for: .focus)?.symbols == "⌃F")
+        #expect(map.combo(for: .focus)?.symbols == "⌃⌥F")
         #expect(map.combo(for: .alwaysFloat)?.symbols == "⌥⇧⌘F")
+        for prefix in ShortcutPrefix.allCases {
+            map.prefix = prefix
+            let others = ShortcutAction.allCases.filter { $0 != .focus }.compactMap { map.combo(for: $0) }
+            #expect(!others.contains(KeyCombo(key: .f, modifiers: [.control, .option])))
+        }
     }
 
     @Test func directionalFocusDefaultsToControlArrowsWhateverThePrefix() {
@@ -394,7 +403,7 @@ struct ConfigTests {
 
     @Test func conflictsListOwnAndSystemShortcuts() throws {
         let map = ShortcutMap()
-        let own = try #require(KeyCombo(string: "ctrl+t"))
+        let own = try #require(KeyCombo(string: "ctrl+opt+t"))
         #expect(map.conflicts(for: own, action: .retile, system: []) == [.shortcut(.float)])
         #expect(map.conflicts(for: own, action: .float, system: []).isEmpty)
         let system = try #require(KeyCombo(string: "cmd+space"))
@@ -412,9 +421,9 @@ struct ConfigTests {
 
     @Test func partialShortcutsFileLoadsWithDefaults() throws {
         let url = try temporaryDirectory().appendingPathComponent("shortcuts.json")
-        try Data(#"{"bindings": {"retile": "ctrl+opt+t"}}"#.utf8).write(to: url)
+        try Data(#"{"bindings": {"retile": "ctrl+opt+y"}}"#.utf8).write(to: url)
         let map = try ConfigFile(url: url, defaults: ShortcutMap()).load()
-        #expect(map.combo(for: .retile)?.symbols == "⌃⌥T")
-        #expect(map.combo(for: .focus)?.symbols == "⌃F")
+        #expect(map.combo(for: .retile)?.symbols == "⌃⌥Y")
+        #expect(map.combo(for: .focus)?.symbols == "⌃⌥F")
     }
 }

@@ -43,11 +43,14 @@ struct CycleLayoutTests {
         }
     }
 
-    @Test func controlLCyclesLayoutsWhateverThePrefix() {
+    @Test func controlOptionLCyclesLayoutsWhateverThePrefix() {
+        let layoutKey = KeyCombo(key: .l, modifiers: [.control, .option])
         for prefix in ShortcutPrefix.allCases {
             var map = ShortcutMap()
             map.prefix = prefix
-            #expect(map.combo(for: .cycleLayout) == KeyCombo(key: .l, modifiers: .control))
+            #expect(map.combo(for: .cycleLayout) == layoutKey)
+            let others = ShortcutAction.allCases.filter { $0 != .cycleLayout }.compactMap { map.combo(for: $0) }
+            #expect(!others.contains(layoutKey))
         }
     }
 }

@@ -266,8 +266,8 @@ struct GripMetricsTests {
     @Test func quickActionsShowTheCurrentShortcuts() {
         var map = ShortcutMap()
         #expect(GripMetrics.shortcutText(for: .makePrimary, in: map) == "⌃⌥↩")
-        #expect(GripMetrics.shortcutText(for: .focus, in: map) == "⌃F")
-        #expect(GripMetrics.shortcutText(for: .float, in: map) == "⌃T")
+        #expect(GripMetrics.shortcutText(for: .focus, in: map) == "⌃⌥F")
+        #expect(GripMetrics.shortcutText(for: .float, in: map) == "⌃⌥T")
         map.bindings[ShortcutAction.focus.rawValue] = "ctrl+shift+y"
         #expect(GripMetrics.shortcutText(for: .focus, in: map) == "⌃⇧Y")
         map.bindings[ShortcutAction.float.rawValue] = ShortcutMap.off

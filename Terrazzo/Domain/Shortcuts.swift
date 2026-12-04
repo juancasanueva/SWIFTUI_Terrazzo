@@ -278,16 +278,16 @@ struct ShortcutMap: Codable, Equatable, Sendable {
             return KeyCombo(key: suffix.key, modifiers: .control)
         }
         if action == .focus {
-            return KeyCombo(key: .f, modifiers: .control)
+            return KeyCombo(key: .f, modifiers: [.control, .option])
         }
         if action == .cycleLayout {
-            return KeyCombo(key: .l, modifiers: .control)
+            return KeyCombo(key: .l, modifiers: [.control, .option])
         }
         if action == .overview {
-            return KeyCombo(key: .o, modifiers: .control)
+            return KeyCombo(key: .o, modifiers: [.control, .option])
         }
         if action == .float {
-            return KeyCombo(key: .t, modifiers: .control)
+            return KeyCombo(key: .t, modifiers: [.control, .option])
         }
         if action == .nextInTile {
             return KeyCombo(key: .n, modifiers: .control)
