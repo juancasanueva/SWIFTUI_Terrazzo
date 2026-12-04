@@ -1,0 +1,51 @@
+#!/bin/bash
+# A SketchyBar setup for Terrazzo: one pill per workspace on the monitor that shows it, with the icons
+# of its apps, and the front app beside them. Copy this folder to ~/.config/sketchybar.
+
+source "$HOME/.config/sketchybar/colors.sh"
+
+export ITEM_DIR="$HOME/.config/sketchybar/items"
+export PLUGIN_DIR="$HOME/.config/sketchybar/plugins"
+
+export FONT="SF Pro"
+export PADDINGS=3
+
+bar=(
+  height=39
+  color="$BAR_COLOR"
+  shadow=on
+  position=top
+  sticky=on
+  padding_right=10
+  padding_left=10
+  corner_radius=9
+  y_offset=10
+  margin=10
+  blur_radius=20
+  notch_width=0
+)
+
+sketchybar --bar "${bar[@]}"
+
+defaults=(
+  updates=when_shown
+  icon.font="$FONT:Bold:14.0"
+  icon.color="$ICON_COLOR"
+  icon.padding_left="$PADDINGS"
+  icon.padding_right="$PADDINGS"
+  label.font="$FONT:Semibold:13.0"
+  label.color="$LABEL_COLOR"
+  label.padding_left="$PADDINGS"
+  label.padding_right="$PADDINGS"
+  padding_right="$PADDINGS"
+  padding_left="$PADDINGS"
+  background.height=30
+  background.corner_radius=9
+)
+
+sketchybar --default "${defaults[@]}"
+
+source "$ITEM_DIR/spaces.sh"
+source "$ITEM_DIR/front_app.sh"
+
+sketchybar --update
