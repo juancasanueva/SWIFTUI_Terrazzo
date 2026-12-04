@@ -11,7 +11,7 @@ struct ScrollingLayoutTests {
 
     private func context(
         gap: CGFloat = 0, oneScreen: Bool = true, peek: Set<Direction> = [], peekWidth: CGFloat = 40,
-        columnWidth: CGFloat = 0.5
+        columnWidth: ScrollingColumnWidth = .half
     ) -> TilingContext {
         var policy = TilingPolicy(gap: gap)
         policy.peekWidth = peekWidth
@@ -114,7 +114,7 @@ struct ScrollingLayoutTests {
     }
 
     @Test func columnsStartAtTheWholeScreenWhenThatIsTheDefault() {
-        let whole = context(columnWidth: 1)
+        let whole = context(columnWidth: .full)
         var state = filled([1], context: whole)
         #expect(frames(state.plan(context: whole))[1] == CGRect(x: 0, y: 0, width: 1920, height: 1080))
         state = filled([1, 2], context: whole)
@@ -126,7 +126,7 @@ struct ScrollingLayoutTests {
     }
 
     @Test func columnsStartAtAThirdWhenThatIsTheDefault() {
-        let thirds = context(columnWidth: 1.0 / 3)
+        let thirds = context(columnWidth: .third)
         var state = filled([1, 2, 3, 4], context: thirds)
         let plan = state.plan(context: thirds)
         #expect(frames(plan)[2] == CGRect(x: 0, y: 0, width: 640, height: 1080))
@@ -135,6 +135,23 @@ struct ScrollingLayoutTests {
         #expect(plan.showing == [2, 3, 4])
         state.cycleWidth(of: 4, context: thirds)
         #expect(state.workspaces[left]?.tiles[3].shownWidth(defaultWidth: 1.0 / 3) == 0.5)
+    }
+
+    @Test func aWorkspaceColumnWidthWinsOverTheDefault() {
+        var state = filled([1, 2])
+        state.setColumnWidth(.full, on: left, context: context())
+        let plan = state.plan(context: context())
+        #expect(frames(plan)[2] == CGRect(x: 0, y: 0, width: 1920, height: 1080))
+        #expect(plan.parked == [1])
+        state.cycleWidth(of: 2, context: context())
+        #expect(state.workspaces[left]?.tiles[1].width == 1.0 / 3)
+
+        let choice = state.layoutChoice(state.workspaces[left]!, area: leftArea, policy: context().policy)
+        #expect(choice.columnWidth == .full)
+        #expect(!choice.followsDefaults)
+        let other = state.layoutChoice(Workspace(), area: leftArea, policy: context(columnWidth: .third).policy)
+        #expect(other.columnWidth == .third)
+        #expect(other.followsDefaults)
     }
 
     @Test func focusingAnOffScreenColumnScrollsTheView() {
@@ -272,7 +289,7 @@ struct ScrollingLayoutTests {
     }
 
     @Test func widthCyclesFromAWholeScreenDefaultToTheNarrowestPreset() {
-        let whole = context(columnWidth: 1)
+        let whole = context(columnWidth: .full)
         var state = filled([1, 2], context: whole)
         let width = { state.workspaces[left]?.tiles[0].shownWidth(defaultWidth: 1) }
         #expect(width() == 1)

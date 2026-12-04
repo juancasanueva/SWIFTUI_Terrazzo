@@ -171,6 +171,8 @@ struct AppRules: Codable, Equatable, Sendable {
 struct ScreenPreferences: Codable, Equatable, Sendable {
     var kind: LayoutKind?
     var count: Int?
+    /// The scrolling layout's starting column width on this workspace, or unset to follow the settings.
+    var columnWidth: ScrollingColumnWidth?
     var overrides = SizeOverrides()
 }
 
@@ -181,6 +183,7 @@ extension ScreenPreferences {
         self.init()
         kind = try container.decodeIfPresent(LayoutKind.self, forKey: .kind)
         count = try container.decodeIfPresent(Int.self, forKey: .count)
+        columnWidth = try container.decodeIfPresent(ScrollingColumnWidth.self, forKey: .columnWidth)
         overrides = try container.decodeIfPresent(SizeOverrides.self, forKey: .overrides) ?? overrides
     }
 }

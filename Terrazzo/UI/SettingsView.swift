@@ -119,10 +119,9 @@ private struct LayoutSettings: View {
                     Text("Stack on top").tag(MoveIntoFullBehavior.stackOnTop)
                 }
                 Picker("Scrolling column width", selection: $controller.settings.scrollingColumnWidth) {
-                    Text("One-third").tag(ScrollingColumnWidth.third)
-                    Text("Half").tag(ScrollingColumnWidth.half)
-                    Text("Two-thirds").tag(ScrollingColumnWidth.twoThirds)
-                    Text("Whole screen").tag(ScrollingColumnWidth.full)
+                    ForEach(ScrollingColumnWidth.allCases, id: \.self) { width in
+                        Text(width.title).tag(width)
+                    }
                 }
                 Picker("Scrolling columns off screen", selection: $controller.settings.columnsOffScreen) {
                     Text("Edge marker").tag(OffScreenColumns.markers)
@@ -264,7 +263,8 @@ struct WorkspaceLayoutRow: View {
                 LayoutChoiceControls(
                     choice: choice,
                     onKind: { controller.setKind($0, on: key) },
-                    onCount: { controller.setCount($0, on: key) })
+                    onCount: { controller.setCount($0, on: key) },
+                    onColumnWidth: { controller.setColumnWidth($0, on: key) })
                 .controlSize(.small)
             }
             .accessibilityElement(children: .contain)

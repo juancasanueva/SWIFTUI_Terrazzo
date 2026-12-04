@@ -156,6 +156,14 @@ struct ConfigTests {
         #expect(screens.screens == ["ABC#1": ScreenPreferences(count: 2)])
     }
 
+    @Test func aScreenEntryCanGiveItsScrollingColumnWidth() throws {
+        let url = try temporaryDirectory().appendingPathComponent("screens.json")
+        try Data(#"{"screens": {"ABC#1": {"kind": "scrolling", "columnWidth": "third"}}}"#.utf8).write(to: url)
+        let screens = try ConfigFile(url: url, defaults: ScreensFile()).load()
+        #expect(screens.screens == ["ABC#1": ScreenPreferences(kind: .scrolling, columnWidth: .third)])
+        #expect(ScreenPreferences(count: 2).columnWidth == nil)
+    }
+
     @Test func aScreenEntryCanGiveOnlyOneKindOfSize() throws {
         let url = try temporaryDirectory().appendingPathComponent("screens.json")
         try Data(#"{"screens": {"ABC#1": {"overrides": {"tracks": {"columns:2": [0.6, 0.4]}}}}}"#.utf8)

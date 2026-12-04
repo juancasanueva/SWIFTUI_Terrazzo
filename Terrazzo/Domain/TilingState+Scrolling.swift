@@ -90,7 +90,8 @@ extension TilingState {
         guard let (key, _, columns, column) = scrollingColumn(of: id, context: context),
             var workspace = workspaces[key]
         else { return }
-        let current = workspace.tiles[columns[column].lowerBound].shownWidth(defaultWidth: context.policy.columnWidth)
+        let start = (workspace.columnWidth ?? context.policy.columnWidth).fraction
+        let current = workspace.tiles[columns[column].lowerBound].shownWidth(defaultWidth: start)
         let next = ScrollingStrip.presets.first { $0 > current + 0.001 } ?? ScrollingStrip.presets[0]
         for index in columns[column] {
             workspace.tiles[index].width = next
