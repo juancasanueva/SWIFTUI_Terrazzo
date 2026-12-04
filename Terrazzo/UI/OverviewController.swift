@@ -223,7 +223,9 @@ final class OverviewController {
         case kVK_ANSI_W where modifiers == .command:
             closeSelected()
         default:
-            guard modifiers.isEmpty, let text = event.characters, Self.isTyped(text) else { return false }
+            // Terrazzo is the active app while the Overview is open, so a key like ⌘Q would reach its own menu.
+            guard modifiers.isEmpty else { return true }
+            guard let text = event.characters, Self.isTyped(text) else { return false }
             model.query += text
             filterChanged()
         }
