@@ -40,6 +40,7 @@ final class OverviewController {
     private var keyMonitor: Any?
     private var activationObserver: NSObjectProtocol?
     private var previousFocus: WindowID?
+    private let thumbnails = WindowThumbnails()
 
     init(controller: AppController) {
         self.controller = controller
@@ -80,6 +81,7 @@ final class OverviewController {
                 panel.orderFrontRegardless()
             }
         }
+        captureThumbnails()
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             MainActor.assumeIsolated { self?.handle(event) == true ? nil : event }
         }
@@ -97,6 +99,17 @@ final class OverviewController {
         model.displays = displays
         model.layouts = Dictionary(
             uniqueKeysWithValues: displays.map { ($0.id, OverviewLayout.layout($0, panelSize: $0.frame.size)) })
+    }
+
+    /// Windows are drawn smaller than they are, so each is captured at the size of its card.
+    private func captureThumbnails() {
+        var sizes: [WindowID: CGSize] = [:]
+        for display in model.displays {
+            for card in model.cards(on: display.id) where !card.window.isMinimized {
+                sizes[card.id] = card.frame.size
+            }
+        }
+        thumbnails.start(sizes: sizes) { [weak self] id, image in self?.model.thumbnails[id] = image }
     }
 
     private func makePanel(_ display: String) -> NSPanel {
@@ -270,6 +283,7 @@ final class OverviewController {
 
     private func dismiss(refocus: Bool) {
         guard isOpen else { return }
+        thumbnails.stop()
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
         if let activationObserver { NSWorkspace.shared.notificationCenter.removeObserver(activationObserver) }
