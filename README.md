@@ -12,9 +12,10 @@ Its numbered workspaces and command line are inspired by [AeroSpace](https://git
 
 - macOS 15 or later
 - Accessibility access, granted in System Settings → Privacy & Security → Accessibility
+- Screen Recording access, optional: only the Overview's window pictures use it. Without it, the Overview shows each window's app icon and title
 - Xcode, to build it
 
-The app isn't sandboxed, because controlling other apps' windows doesn't work in the sandbox. Releases are notarized. It takes no screenshots and saves no window titles. Its only network connection is to look for updates, which happens when you choose **Check for Updates…** or turn on automatic checks in Settings → About; automatic checks start off.
+The app isn't sandboxed, because controlling other apps' windows doesn't work in the sandbox. Releases are notarized. It saves no window titles or pictures: with Screen Recording allowed, the Overview takes pictures of windows while it is open and keeps them in memory only until it closes. Its only network connection is to look for updates, which happens when you choose **Check for Updates…** or turn on automatic checks in Settings → About; automatic checks start off.
 
 ## Install
 
@@ -51,6 +52,7 @@ Every shortcut can be changed or turned off in Settings → Keyboard, or in `sho
 | ⌃⇧ 1–9 | Move the active window to that workspace, and follow it there |
 | ⌃N ⌃⇧N | Next / previous window in this stack |
 | ⌃⇥ ⌃⇧⇥ | Tab View: every window, by screen. Hold ⌃, then release to switch |
+| ⌃O | Overview: every workspace of every screen, with its windows in place. Type to filter, arrows or ⇥ to pick, ↩ or click to go there, ⌘W to close the picked window, ⎋ to leave |
 | ⌃⌥] ⌃⌥[ | Activate the next / previous window on this screen |
 | ⌃⌥↩ | Make the active window primary |
 | ⌃T | Float the active window, or tile it again |
@@ -74,7 +76,7 @@ Shortcuts follow a key's physical position, and they apply in every app while Te
 
 - macOS uses ⌃ + arrows for Mission Control and for switching Spaces, and takes them first. Turn those off in System Settings → Keyboard → Keyboard Shortcuts → Mission Control.
 - ⌃⇥ is how browsers and many apps switch tabs.
-- ⌃F, ⌃N and ⌃T move the cursor or swap characters in shells and Mac text fields.
+- ⌃F, ⌃N, ⌃O and ⌃T move the cursor, open a line or swap characters in shells and Mac text fields.
 
 ### Mouse
 
@@ -93,6 +95,7 @@ Shortcuts follow a key's physical position, and they apply in every app while Te
 - **Layouts:** Grid, Columns, Rows, Side, Scrolling and Dwindle, with variations for ultrawide and vertical monitors. Each screen keeps its own layout, window count and sizes.
 - **Scrolling:** windows sit in columns on a strip that can be wider than the screen, with no window limit. A window alone on the workspace fills the screen; with more, each new window opens in a column after the one you're in, half the screen wide. Focusing a column off screen moves the view just enough to show it whole; columns that don't fit wait parked in a screen corner, like other workspaces' windows. A small bar at each side of the screen with columns waiting shows how many; click it to scroll one column that way. Set *Scrolling columns off screen* to *Peek at the edge* to see the edge of the nearest waiting column instead, in a strip at that side of the screen as wide as *Peek width*; click it to scroll there. A side that touches another monitor keeps the bar, so the column can't spill onto that monitor. Scrolling slides the windows to their new place, and columns coming in or going off slide across edges with no monitor beside them; turn this off with *Animate scrolling*, and it is off while macOS's Reduce Motion is on. A column can hold several windows one above the other. Which windows share a column, and column widths, aren't kept when Terrazzo restarts.
 - **Dwindle:** each new window takes half of the active window's tile, side by side when the tile is wider than tall and one above the other otherwise, so windows spiral inward as they open, with no window limit. Closing a window gives its space to the window or windows it split from. Turn the split holding the active window the other way, or swap its two sides, with the Dwindle keys. Splits start even; drag the bar between two windows, or use the resize keys, to move the nearest split, and *Reset sizes* evens them again. Switching a screen to Dwindle lays its windows out as if they had opened in order. How windows split, and their sizes, aren't kept when Terrazzo restarts.
+- **Overview:** ⌃O covers each screen with its workspaces, top to bottom: the one showing and every one holding windows, each a small copy of the screen with its windows where the layout puts them. Columns of the Scrolling layout waiting off screen continue beside it. Minimized windows sit in a row under their workspace. Windows show live pictures when Terrazzo may record the screen, and their app icon and title otherwise; the first time it opens, macOS asks for Screen Recording. Typing dims the windows whose title and app don't match; arrows move to the nearest window, ⇥ and ⇧⇥ go through the matching ones in order. ↩ or a click goes to that workspace and focuses the window, ⌘W closes the picked window and keeps the Overview open, and ⎋, ⌃O or a click on the background leaves it.
 - **Stacks:** when a screen is full, a new window stacks on the tile you're working in. Focus a window first to choose which tile, or set "When a screen is full" to float new windows instead.
 - **Minimum sizes:** an app that refuses to shrink has its minimum learned, and split lines move to make room. If it still doesn't fit, it stacks or floats. Settings → Apps lists these and can forget them.
 - **Excluded apps:** untick the app's switch in the menu-bar panel to leave its windows where you put them.
@@ -199,9 +202,9 @@ xcodebuild test -scheme Terrazzo -only-testing:TerrazzoTests -destination 'platf
 | Folder | Contents |
 | --- | --- |
 | `Terrazzo/Domain` | Layout, workspace state, shortcuts and config. Pure logic, covered by unit tests |
-| `Terrazzo/Adapters` | Accessibility, displays and Spaces, global hotkeys, config file watching |
+| `Terrazzo/Adapters` | Accessibility, displays and Spaces, global hotkeys, config file watching, window pictures |
 | `Terrazzo/App` | The controller connecting the domain to the system, pointer tracking, the command line |
-| `Terrazzo/UI` | Overlays, menu-bar panel, Settings, Tab View and tour |
+| `Terrazzo/UI` | Overlays, menu-bar panel, Settings, Tab View, Overview and tour |
 
 `_AXUIElementGetWindow` and SkyLight's Space functions are private macOS API with no public equivalent, so a macOS update could affect them. If the SkyLight functions disappear, Spaces are treated as one Space.
 
