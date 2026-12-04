@@ -121,12 +121,12 @@ struct OverviewRegressionTests {
     // S6: the Overview key can be rebound or turned off in shortcuts.json.
     @Test func theOverviewKeyCanBeReboundOrTurnedOff() {
         var map = ShortcutMap()
-        #expect(map.active[.overview] == KeyCombo(key: .o, modifiers: .control))
+        #expect(map.active[.overview] == KeyCombo(key: .o, modifiers: [.control, .option]))
         map.bindings["overview"] = ShortcutMap.off
         #expect(map.combo(for: .overview) == nil)
         #expect(map.active[.overview] == nil)
-        map.bindings["overview"] = "ctrl+opt+o"
-        #expect(map.combo(for: .overview) == KeyCombo(key: .o, modifiers: [.control, .option]))
+        map.bindings["overview"] = "ctrl+o"
+        #expect(map.combo(for: .overview) == KeyCombo(key: .o, modifiers: .control))
         map.bindings = [:]
         map.enabled = false
         #expect(map.active[.overview] == nil)
