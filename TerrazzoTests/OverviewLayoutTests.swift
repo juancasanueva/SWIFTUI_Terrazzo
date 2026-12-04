@@ -138,13 +138,15 @@ struct OverviewLayoutTests {
         #expect(OverviewNavigation.neighbor(of: 1, direction: .left, among: cards) == nil)
     }
 
-    @Test func theOverviewKeyIsOAfterThePrefix() {
+    @Test func theOverviewKeyIsControlOWhateverThePrefix() {
         var map = ShortcutMap()
-        #expect(map.combo(for: .overview) == KeyCombo(key: .o, modifiers: [.control, .option]))
-        map.prefix = .optionCommand
-        #expect(map.combo(for: .overview) == KeyCombo(key: .o, modifiers: [.option, .command]))
-        let defaults = ShortcutAction.allCases.filter { $0 != .overview }.compactMap { ShortcutMap().combo(for: $0) }
-        #expect(!defaults.contains(KeyCombo(key: .o, modifiers: [.control, .option])))
+        #expect(map.combo(for: .overview) == KeyCombo(key: .o, modifiers: .control))
+        for prefix in ShortcutPrefix.allCases {
+            map.prefix = prefix
+            #expect(map.combo(for: .overview) == KeyCombo(key: .o, modifiers: .control))
+            let others = ShortcutAction.allCases.filter { $0 != .overview }.compactMap { map.combo(for: $0) }
+            #expect(!others.contains(KeyCombo(key: .o, modifiers: .control)))
+        }
     }
 
     @Test func columnsWaitingOnTheLeftStayInsideThePanel() throws {

@@ -283,6 +283,9 @@ struct ShortcutMap: Codable, Equatable, Sendable {
         if action == .cycleLayout {
             return KeyCombo(key: .l, modifiers: .control)
         }
+        if action == .overview {
+            return KeyCombo(key: .o, modifiers: .control)
+        }
         if action == .float {
             return KeyCombo(key: .t, modifiers: .control)
         }
