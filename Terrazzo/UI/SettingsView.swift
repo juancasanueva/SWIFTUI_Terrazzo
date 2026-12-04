@@ -448,6 +448,7 @@ extension ShortcutAction {
         case .previousInTile: "Show the previous window in this tile"
         case .tabView: "Tab View"
         case .tabViewBackward: "Tab View, moving backwards"
+        case .overview: "Overview"
         case .bigger: "Make the active window bigger"
         case .smaller: "Make the active window smaller"
         case .resetSizes: "Reset window sizes on this screen"

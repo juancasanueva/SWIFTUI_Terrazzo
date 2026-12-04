@@ -105,7 +105,7 @@ enum ShortcutAction: String, CaseIterable, Codable, Sendable {
     case focusLeft, focusRight, focusUp, focusDown
     case swapLeft, swapRight, swapUp, swapDown
     case resizeLeft, resizeRight, resizeUp, resizeDown
-    case makePrimary, nextWindow, previousWindow, nextInTile, previousInTile, tabView, tabViewBackward
+    case makePrimary, nextWindow, previousWindow, nextInTile, previousInTile, tabView, tabViewBackward, overview
     case bigger, smaller, resetSizes
     case float, alwaysFloat, focus, noPeek, cleanSpace, retile, cycleLayout
     case consumeOrExpelLeft, consumeOrExpelRight, moveColumnLeft, moveColumnRight, cycleColumnWidth, fullWidthColumn
@@ -136,6 +136,7 @@ enum ShortcutAction: String, CaseIterable, Codable, Sendable {
         case .previousInTile: (.grave, .shift)
         case .tabView: (.tab, [])
         case .tabViewBackward: (.tab, .shift)
+        case .overview: (.o, [])
         case .bigger: (.equal, [])
         case .smaller: (.minus, [])
         case .resetSizes: (.n0, [])

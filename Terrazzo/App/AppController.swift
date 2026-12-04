@@ -79,6 +79,7 @@ final class AppController {
     @ObservationIgnored private lazy var dragTracker = DragTracker(controller: self)
     @ObservationIgnored private lazy var hoverFocus = HoverFocus(controller: self)
     @ObservationIgnored lazy var tabView = TabViewController(controller: self)
+    @ObservationIgnored lazy var overview = OverviewController(controller: self)
 
     var isTrusted = AXWindowSystem.isTrusted
     var stageManagerOn = false
@@ -601,6 +602,8 @@ final class AppController {
     /// this workspace. The window that takes the closed one's place gets it instead.
     private func refocusAfterClose(_ focused: WindowID?, showing: Set<WorkspaceKey>) {
         // A dialog, a floating window or another app's window that is in view is a fine place for focus.
+        // The Overview keeps keyboard focus while a window is closed from it.
+        guard !overview.isOpen else { return }
         let focusIsShown = focused.map { id in state.key(of: id).map(showing.contains) ?? true } ?? false
         guard let display = closedFocus.displayToRefocus(focusIsShown: focusIsShown, at: Date()) else { return }
         let key = visibleKey(display)
@@ -1157,6 +1160,10 @@ final class AppController {
         guard isOperating else { return }
         if action == .tabView || action == .tabViewBackward {
             tabView.pressed(backward: action == .tabViewBackward)
+            return
+        }
+        if action == .overview {
+            overview.toggle()
             return
         }
         if let number = action.workspaceNumber {

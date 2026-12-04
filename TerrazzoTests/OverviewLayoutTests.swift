@@ -138,6 +138,26 @@ struct OverviewLayoutTests {
         #expect(OverviewNavigation.neighbor(of: 1, direction: .left, among: cards) == nil)
     }
 
+    @Test func theOverviewKeyIsOAfterThePrefix() {
+        var map = ShortcutMap()
+        #expect(map.combo(for: .overview) == KeyCombo(key: .o, modifiers: [.control, .option]))
+        map.prefix = .optionCommand
+        #expect(map.combo(for: .overview) == KeyCombo(key: .o, modifiers: [.option, .command]))
+        let defaults = ShortcutAction.allCases.filter { $0 != .overview }.compactMap { ShortcutMap().combo(for: $0) }
+        #expect(!defaults.contains(KeyCombo(key: .o, modifiers: [.control, .option])))
+    }
+
+    @Test func columnsWaitingOnTheLeftStayInsideThePanel() throws {
+        let waiting = window(1, CGRect(x: -1000, y: 0, width: 2000, height: 1000))
+        let shown = window(2, displayFrame)
+        let layout = OverviewLayout.layout(
+            display([OverviewWorkspace(number: 1, isShowing: true, windows: [waiting, shown])]), panelSize: panel)
+        let ribbon = try #require(layout.ribbons.first)
+        #expect(ribbon.extent.minX >= OverviewLayout.padding - 0.001)
+        #expect(ribbon.cards[0].frame.maxX <= ribbon.desktop.minX + 0.001)
+        #expect(ribbon.label.minX == ribbon.desktop.minX)
+    }
+
     @Test func theSelectionStaysWhileItMatchesElseMovesToTheFirstMatch() {
         #expect(OverviewNavigation.kept(7, matching: [4, 7]) == 7)
         #expect(OverviewNavigation.kept(5, matching: [4, 7]) == 4)

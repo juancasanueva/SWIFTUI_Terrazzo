@@ -51,6 +51,15 @@ struct OverviewRibbon: Equatable, Identifiable, Sendable {
     var extent: CGRect
 
     var id: Int { number }
+
+    func shifted(by x: CGFloat) -> OverviewRibbon {
+        var ribbon = self
+        ribbon.label = label.offsetBy(dx: x, dy: 0)
+        ribbon.desktop = desktop.offsetBy(dx: x, dy: 0)
+        ribbon.cards = cards.map { OverviewCard(window: $0.window, frame: $0.frame.offsetBy(dx: x, dy: 0)) }
+        ribbon.extent = extent.offsetBy(dx: x, dy: 0)
+        return ribbon
+    }
 }
 
 struct OverviewPanelLayout: Equatable, Sendable {
@@ -103,11 +112,13 @@ enum OverviewLayout {
             }
             // Floating windows are drawn over the tiles, and minimized ones in their row last.
             cards.sort { rank($0.window) < rank($1.window) }
-            let extent = cards.reduce(label.union(desktop)) { $0.union($1.frame) }
-            ribbons.append(
-                OverviewRibbon(
-                    number: workspace.number, isShowing: workspace.isShowing, label: label, desktop: desktop,
-                    cards: cards, extent: extent))
+            var ribbon = OverviewRibbon(
+                number: workspace.number, isShowing: workspace.isShowing, label: label, desktop: desktop,
+                cards: cards, extent: cards.reduce(label.union(desktop)) { $0.union($1.frame) })
+            // Scrolling columns waiting on the left would start outside the panel.
+            if ribbon.extent.minX < padding { ribbon = ribbon.shifted(by: padding - ribbon.extent.minX) }
+            ribbons.append(ribbon)
+            let extent = ribbon.extent
             top = extent.maxY + spacing
         }
         let width = ribbons.map { $0.extent.maxX + padding }.max() ?? 0
