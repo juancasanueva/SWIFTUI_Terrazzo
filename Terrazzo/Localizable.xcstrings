@@ -5797,30 +5797,30 @@
         }
       }
     },
-    "Scrolling column width": {
+    "Default scrolling column width": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ancho de columna en Desplazamiento"
+            "value": "Ancho de columna predeterminado en Desplazamiento"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "スクロール列の幅"
+            "value": "スクロール列のデフォルトの幅"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "스크롤 열 너비"
+            "value": "기본 스크롤 열 너비"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "滚动列宽度"
+            "value": "默认滚动列宽度"
           }
         }
       }
