@@ -378,10 +378,10 @@ private struct OverviewPanelView: View {
             } else if let icon {
                 Image(nsImage: icon).resizable().aspectRatio(contentMode: .fit)
                     .frame(maxWidth: 64, maxHeight: 64)
-                    .padding(.bottom, size.height > 60 ? 20 : 0)
+                    .padding(.bottom, size.height > 50 ? 34 : 0)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            if size.height > 36 { caption(card.window, icon: icon) }
+            if size.height > 50 { caption(card.window, icon: icon) }
         }
         .frame(width: size.width, height: size.height)
         .clipShape(RoundedRectangle(cornerRadius: 6))
@@ -400,13 +400,13 @@ private struct OverviewPanelView: View {
     }
 
     private func caption(_ window: OverviewWindow, icon: NSImage?) -> some View {
-        HStack(spacing: 4) {
-            if let icon { Image(nsImage: icon).resizable().frame(width: 14, height: 14) }
+        HStack(spacing: 6) {
+            if let icon { Image(nsImage: icon).resizable().frame(width: 24, height: 24) }
             Text(window.title.isEmpty ? window.appName : window.title).lineLimit(1)
         }
-        .font(.caption)
-        .padding(.horizontal, 6)
-        .padding(.vertical, 3)
+        .font(.system(size: 14, weight: .semibold))
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.thinMaterial)
     }
