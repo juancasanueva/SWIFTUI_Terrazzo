@@ -46,6 +46,8 @@ struct TilingPolicy: Equatable, Sendable {
     var resizeStep: CGFloat = 0.05
     /// How much of a waiting scrolling column shows at a peeking edge.
     var peekWidth: CGFloat = 40
+    /// The share of the screen a scrolling column takes until it is given a width of its own.
+    var columnWidth: CGFloat = ScrollingStrip.defaultWidth
 
     init(
         gap: CGFloat = 8, whenFull: FullScreenBehavior = .stack, movingIntoFull: MoveIntoFullBehavior = .swap
@@ -524,7 +526,8 @@ struct TilingState: Equatable {
         let peek = context.screens.first { $0.key == key }?.peek ?? []
         return ScrollingStrip.layout(
             tiles: workspace.tiles, focusedTile: workspace.activeTile, previousFirst: workspace.firstColumn,
-            area: area, gap: context.policy.gap, peek: peek, peekWidth: context.policy.peekWidth)
+            area: area, gap: context.policy.gap, peek: peek, peekWidth: context.policy.peekWidth,
+            defaultWidth: context.policy.columnWidth)
     }
 
     /// Where each window of a scrolling strip sits on it, on screen or off. Empty when the workspace isn't

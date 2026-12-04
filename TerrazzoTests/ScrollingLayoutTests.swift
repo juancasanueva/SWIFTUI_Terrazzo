@@ -10,10 +10,12 @@ struct ScrollingLayoutTests {
     let rightArea = CGRect(x: 1920, y: 0, width: 1920, height: 1080)
 
     private func context(
-        gap: CGFloat = 0, oneScreen: Bool = true, peek: Set<Direction> = [], peekWidth: CGFloat = 40
+        gap: CGFloat = 0, oneScreen: Bool = true, peek: Set<Direction> = [], peekWidth: CGFloat = 40,
+        columnWidth: CGFloat = 0.5
     ) -> TilingContext {
         var policy = TilingPolicy(gap: gap)
         policy.peekWidth = peekWidth
+        policy.columnWidth = columnWidth
         policy.kind = .scrolling
         policy.kindIsChosen = true
         var screens = [ScreenGeometry(key: left, area: leftArea, peek: peek)]
@@ -109,6 +111,30 @@ struct ScrollingLayoutTests {
         #expect(placed[3] == nil)
         #expect(plan.parked == [3])
         #expect(plan.showing == [1, 2])
+    }
+
+    @Test func columnsStartAtTheWholeScreenWhenThatIsTheDefault() {
+        let whole = context(columnWidth: 1)
+        var state = filled([1], context: whole)
+        #expect(frames(state.plan(context: whole))[1] == CGRect(x: 0, y: 0, width: 1920, height: 1080))
+        state = filled([1, 2], context: whole)
+        let plan = state.plan(context: whole)
+        #expect(frames(plan)[2] == CGRect(x: 0, y: 0, width: 1920, height: 1080))
+        #expect(frames(plan)[1] == nil)
+        #expect(plan.parked == [1])
+        #expect(plan.showing == [2])
+    }
+
+    @Test func columnsStartAtAThirdWhenThatIsTheDefault() {
+        let thirds = context(columnWidth: 1.0 / 3)
+        var state = filled([1, 2, 3, 4], context: thirds)
+        let plan = state.plan(context: thirds)
+        #expect(frames(plan)[2] == CGRect(x: 0, y: 0, width: 640, height: 1080))
+        #expect(frames(plan)[4] == CGRect(x: 1280, y: 0, width: 640, height: 1080))
+        #expect(plan.parked == [1])
+        #expect(plan.showing == [2, 3, 4])
+        state.cycleWidth(of: 4, context: thirds)
+        #expect(state.workspaces[left]?.tiles[3].shownWidth(defaultWidth: 1.0 / 3) == 0.5)
     }
 
     @Test func focusingAnOffScreenColumnScrollsTheView() {
@@ -236,7 +262,7 @@ struct ScrollingLayoutTests {
 
     @Test func widthCyclesThroughThePresets() {
         var state = filled([1, 2])
-        let width = { state.workspaces[left]?.tiles[0].shownWidth }
+        let width = { state.workspaces[left]?.tiles[0].shownWidth() }
         state.cycleWidth(of: 1, context: context())
         #expect(width() == 2.0 / 3)
         state.cycleWidth(of: 1, context: context())
@@ -245,17 +271,30 @@ struct ScrollingLayoutTests {
         #expect(width() == 0.5)
     }
 
+    @Test func widthCyclesFromAWholeScreenDefaultToTheNarrowestPreset() {
+        let whole = context(columnWidth: 1)
+        var state = filled([1, 2], context: whole)
+        let width = { state.workspaces[left]?.tiles[0].shownWidth(defaultWidth: 1) }
+        #expect(width() == 1)
+        state.cycleWidth(of: 1, context: whole)
+        #expect(width() == 1.0 / 3)
+        state.cycleWidth(of: 1, context: whole)
+        #expect(width() == 0.5)
+        _ = state.reconcile(snapshot([1, 2], focused: 1), context: whole)
+        #expect(frames(state.plan(context: whole))[1] == CGRect(x: 0, y: 0, width: 960, height: 1080))
+    }
+
     @Test func fullWidthTogglesBackToTheColumnsWidth() {
         var state = filled([1, 2, 3])
         state.consumeOrExpel(2, direction: .left, context: context())
         state.cycleWidth(of: 1, context: context())
         state.toggleFullWidth(of: 2, context: context())
-        #expect(state.workspaces[left]?.tiles[0].shownWidth == 1)
-        #expect(state.workspaces[left]?.tiles[1].shownWidth == 1)
+        #expect(state.workspaces[left]?.tiles[0].shownWidth() == 1)
+        #expect(state.workspaces[left]?.tiles[1].shownWidth() == 1)
         let plan = state.plan(context: context())
         #expect(plan.parked == [3])
         state.toggleFullWidth(of: 1, context: context())
-        #expect(state.workspaces[left]?.tiles[0].shownWidth == 2.0 / 3)
+        #expect(state.workspaces[left]?.tiles[0].shownWidth() == 2.0 / 3)
     }
 
     @Test func showingAWindowScrollsToIt() {

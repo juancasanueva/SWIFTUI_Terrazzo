@@ -66,6 +66,22 @@ struct ConfigTests {
         #expect(settings.columnsOffScreen == .peek)
     }
 
+    @Test(arguments: [
+        ("third", ScrollingColumnWidth.third, 1.0 / 3), ("half", .half, 0.5),
+        ("twoThirds", .twoThirds, 2.0 / 3), ("full", .full, 1),
+    ])
+    func scrollingColumnsStartAtTheWidthSet(name: String, width: ScrollingColumnWidth, fraction: Double) throws {
+        let url = try temporaryDirectory().appendingPathComponent("settings.json")
+        try Data(#"{"scrollingColumnWidth": "\#(name)"}"#.utf8).write(to: url)
+        let settings = try ConfigFile(url: url, defaults: AppSettings()).load()
+        #expect(settings.scrollingColumnWidth == width)
+        #expect(settings.scrollingColumnWidth.fraction == CGFloat(fraction))
+    }
+
+    @Test func scrollingColumnsStartAtHalfTheScreenByDefault() {
+        #expect(AppSettings().scrollingColumnWidth == .half)
+    }
+
     @Test func peekWidthDefaultsToFortyPointsAndStaysInRange() throws {
         #expect(AppSettings().peekWidth == 40)
         #expect(AppSettings().resolvedPeekWidth == 40)

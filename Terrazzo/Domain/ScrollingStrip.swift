@@ -71,12 +71,14 @@ enum ScrollingStrip {
 
     /// With `peek` sides and columns that don't all fit, the columns share the screen less a strip `peekWidth`
     /// wide at each of those sides, where the nearest waiting column shows its edge. Widths stay the same
-    /// while scrolling.
+    /// while scrolling. Columns not given a width of their own take `defaultWidth` of the screen.
     static func layout(
         tiles: [Tile], focusedTile: Int, previousFirst: Int, area: CGRect, gap: CGFloat,
-        peek: Set<Direction> = [], peekWidth: CGFloat = 40
+        peek: Set<Direction> = [], peekWidth: CGFloat = 40, defaultWidth: CGFloat = defaultWidth
     ) -> Layout {
-        let whole = arrange(tiles: tiles, focusedTile: focusedTile, previousFirst: previousFirst, area: area, gap: gap)
+        let whole = arrange(
+            tiles: tiles, focusedTile: focusedTile, previousFirst: previousFirst, area: area, gap: gap,
+            defaultWidth: defaultWidth)
         guard !peek.isEmpty, !whole.offScreen.isEmpty else { return whole }
         var inner = area
         if peek.contains(.left) {
@@ -85,7 +87,8 @@ enum ScrollingStrip {
         }
         if peek.contains(.right) { inner.size.width -= peekWidth }
         var layout = arrange(
-            tiles: tiles, focusedTile: focusedTile, previousFirst: previousFirst, area: inner, gap: gap)
+            tiles: tiles, focusedTile: focusedTile, previousFirst: previousFirst, area: inner, gap: gap,
+            defaultWidth: defaultWidth)
         let columns = columns(tiles)
         let shown = columns.indices.filter { !layout.offScreen.contains(columns[$0].lowerBound) }
         if let first = shown.first, first > 0, peek.contains(.left) {
@@ -98,13 +101,13 @@ enum ScrollingStrip {
     }
 
     private static func arrange(
-        tiles: [Tile], focusedTile: Int, previousFirst: Int, area: CGRect, gap: CGFloat
+        tiles: [Tile], focusedTile: Int, previousFirst: Int, area: CGRect, gap: CGFloat, defaultWidth: CGFloat
     ) -> Layout {
         let columns = columns(tiles)
         // A column alone fills the screen, unless it was given a width of its own.
         let lone = columns.count == 1 && tiles[0].width == nil
         let widths = columns.map { column in
-            width(lone ? 1 : tiles[column.lowerBound].shownWidth, available: area.width, gap: gap)
+            width(lone ? 1 : tiles[column.lowerBound].shownWidth(defaultWidth: defaultWidth), available: area.width, gap: gap)
         }
         let focusedColumn = columns.firstIndex { $0.contains(focusedTile) } ?? 0
         let first = firstVisible(
@@ -129,6 +132,9 @@ enum ScrollingStrip {
 }
 
 extension Tile {
-    /// The share of the screen this tile's column takes in the scrolling layout.
-    var shownWidth: CGFloat { isFullWidth ? 1 : width ?? ScrollingStrip.defaultWidth }
+    /// The share of the screen this tile's column takes in the scrolling layout, where columns not given a
+    /// width of their own take `defaultWidth`.
+    func shownWidth(defaultWidth: CGFloat = ScrollingStrip.defaultWidth) -> CGFloat {
+        isFullWidth ? 1 : width ?? defaultWidth
+    }
 }
