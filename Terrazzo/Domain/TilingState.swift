@@ -101,6 +101,14 @@ struct Plan: Equatable, Sendable {
     var centered: [WindowID] = []
     /// Windows of scrolling-layout columns off screen, which wait at the screen's edge.
     var parked: [WindowID] = []
+
+    /// The frames borders and bars take ahead of their windows, leaving out `skipped` ones: sliding windows
+    /// follow their own steps, and a window that refused its last frame keeps its border until it takes one,
+    /// instead of the border jumping to a frame the window won't take and back.
+    func leadingFrames(except skipped: Set<WindowID>) -> [WindowID: CGRect] {
+        let leading = placements.filter { !skipped.contains($0.id) }.map { ($0.id, $0.frame) }
+        return Dictionary(leading) { $1 }
+    }
 }
 
 enum Notice: Equatable, Sendable {

@@ -937,15 +937,17 @@ final class AppController {
     /// Puts every window where the plan says. Returns how many actually had to move.
     @discardableResult
     /// With `bordersFirst`, borders and bars go to the planned frames before the windows are asked to move, so
-    /// they keep up while the user drags; the pass corrects them if an app refuses its frame.
+    /// they keep up while the user drags. Windows that refused their last frame keep their borders until the
+    /// pass places them, and the pass corrects any border whose window refuses.
     func apply(context: TilingContext? = nil, depth: Int = 0, bordersFirst: Bool = false) -> Int {
         guard isOperating else { return 0 }
         let context = context ?? self.context()
         let plan = state.plan(context: context)
         var moved = startSlides(context: context)
         if bordersFirst {
-            let planned = plan.placements.filter { slides[$0.id] == nil }.map { ($0.id, $0.frame) }
-            overlays.follow(Dictionary(planned) { $1 }, highlight: settings.highlight)
+            let refused = lastApplied.filter { !Self.close($0.value.requested, $0.value.accepted) }.keys
+            let skipped = Set(slides.keys).union(refused)
+            overlays.follow(plan.leadingFrames(except: skipped), highlight: settings.highlight)
         }
         var learnedNewMinimum = false
 

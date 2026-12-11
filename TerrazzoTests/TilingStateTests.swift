@@ -1000,4 +1000,16 @@ struct TilingStateTests {
         #expect(choice.maxCount == LayoutEngine.maxCount(kind: .grid, area: small, gap: 0))
         #expect(choice.count == min(5, choice.maxCount))
     }
+
+    /// While a divider is dragged, borders go ahead of their windows, except for sliding windows, which follow
+    /// their own steps, and windows that refused their last frame, whose borders would jump out and back.
+    @Test func bordersLeadOnlyWindowsThatAreNotSlidingAndTookTheirLastFrame() {
+        let a = CGRect(x: 0, y: 0, width: 500, height: 800)
+        let b = CGRect(x: 500, y: 0, width: 500, height: 800)
+        let c = CGRect(x: 1000, y: 0, width: 500, height: 800)
+        let plan = Plan(placements: [Placement(id: 1, frame: a), Placement(id: 2, frame: b), Placement(id: 3, frame: c)])
+        #expect(plan.leadingFrames(except: [2]) == [1: a, 3: c])
+        #expect(plan.leadingFrames(except: []) == [1: a, 2: b, 3: c])
+        #expect(Plan().leadingFrames(except: [1]).isEmpty)
+    }
 }
