@@ -68,4 +68,40 @@ struct StripSlidesTests {
         #expect(slide.frame(at: 2) == column(1000))
         #expect(slide.frame(at: -1) == column(0))
     }
+
+    @Test func aSlideShowsWhereItStartsUntilAStepIsSent() {
+        let start = ContinuousClock.now
+        let running = SlideInProgress(WindowSlide(from: column(0), to: column(1000)), start: start)
+        #expect(running.shown == column(0))
+        #expect(!running.arrived)
+    }
+
+    @Test func aSlideShowsTheLastStepSentNotWhereTheClockIsNow() {
+        let start = ContinuousClock.now
+        let slide = WindowSlide(from: column(0), to: column(1000))
+        var running = SlideInProgress(slide, start: start)
+        let sent = running.step(at: start + StripSlides.duration / 4)
+        #expect(sent == slide.frame(at: 0.25))
+        // However much time passes, the border goes where the window was last sent.
+        #expect(running.shown == sent)
+        #expect(!running.arrived)
+    }
+
+    @Test func aSlideArrivesOnTheStepThatReachesItsEnd() {
+        let start = ContinuousClock.now
+        var running = SlideInProgress(WindowSlide(from: column(0), to: column(1000)), start: start)
+        let sent = running.step(at: start + StripSlides.duration)
+        #expect(sent == column(1000))
+        #expect(running.shown == column(1000))
+        #expect(running.arrived)
+    }
+
+    @Test func aSlideCutShortJumpsToItsEnd() {
+        let start = ContinuousClock.now
+        var running = SlideInProgress(WindowSlide(from: column(0), to: column(1000)), start: start)
+        _ = running.step(at: start + StripSlides.duration / 4)
+        #expect(running.finish() == column(1000))
+        #expect(running.shown == column(1000))
+        #expect(running.arrived)
+    }
 }

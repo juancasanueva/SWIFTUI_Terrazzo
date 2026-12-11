@@ -191,7 +191,9 @@ final class AXWindowSystem {
         setSize(window, frame.size)
         setPosition(window, frame.origin)
         if enhanced { AXUIElementSetAttributeValue(app, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue) }
-        return Self.frame(of: window)
+        let accepted = Self.frame(of: window)
+        if let accepted { remember(id, at: accepted) }
+        return accepted
     }
 
     func move(_ id: WindowID, to origin: CGPoint) {
@@ -208,6 +210,24 @@ final class AXWindowSystem {
         if enhanced { AXUIElementSetAttributeValue(app, "AXEnhancedUserInterface" as CFString, kCFBooleanFalse) }
         setPosition(record.element, origin)
         if enhanced { AXUIElementSetAttributeValue(app, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue) }
+        remember(id, at: CGRect(origin: origin, size: record.frame.size))
+    }
+
+    /// Keeps the known frame of a window this app just placed, so borders go where the window is now
+    /// instead of where the last scan saw it. The next scan of its app replaces it with what it reads.
+    private func remember(_ id: WindowID, at frame: CGRect) {
+        for (pid, records) in cache {
+            if let index = records.firstIndex(where: { $0.id == id }) {
+                cache[pid]?[index].frame = frame
+                return
+            }
+        }
+        for (pid, records) in hiddenAppRecords {
+            if let index = records.firstIndex(where: { $0.id == id }) {
+                hiddenAppRecords[pid]?[index].frame = frame
+                return
+            }
+        }
     }
 
     private func setPosition(_ window: AXUIElement, _ origin: CGPoint) {

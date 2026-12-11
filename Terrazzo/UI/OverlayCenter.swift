@@ -49,6 +49,8 @@ extension CleanBackground {
 /// Every window the app draws over the desktop: borders, curtains, grips, dividers, highlights and notices.
 final class OverlayCenter {
     private var borders: [WindowID: NSPanel] = [:]
+    /// The ring drawn in each border panel, kept and restyled rather than redrawn on every pass.
+    private var rings: [WindowID: CALayer] = [:]
     private var curtains: [String: CurtainPanel] = [:]
     private var grips: [WindowID: GripPanel] = [:]
     private var dividers: [DividerID: DividerPanel] = [:]
@@ -78,6 +80,7 @@ final class OverlayCenter {
     func hideAll() {
         borders.values.forEach { $0.orderOut(nil) }
         borders = [:]
+        rings = [:]
         curtains.values.forEach { $0.orderOut(nil) }
         curtains = [:]
         grips.values.forEach { $0.orderOut(nil) }
@@ -142,34 +145,50 @@ final class OverlayCenter {
         for (id, panel) in borders where wanted[id] == nil {
             panel.orderOut(nil)
             borders[id] = nil
+            rings[id] = nil
         }
         let color = NSColor(hex: model.settings.highlight.color) ?? .systemOrange
         let width = CGFloat(model.settings.highlight.width)
+        let outset = Self.borderOutset(model.settings.highlight)
+        CATransaction.begin()
+        // A restyled ring changes at once; an implicit animation would show as a flicker.
+        CATransaction.setDisableActions(true)
         for (id, frame) in wanted {
-            let outset = Self.borderOutset(model.settings.highlight)
             let rect = frame.insetBy(dx: -outset, dy: -outset)
             let panel = borders[id] ?? Self.makePanel(rect)
             borders[id] = panel
             panel.setFrame(Displays.toAppKit(rect), display: false)
             let view = panel.contentView ?? NSView()
             view.wantsLayer = true
-            view.layer?.sublayers?.forEach { $0.removeFromSuperlayer() }
-            let ring = CALayer()
+            let ring = rings[id] ?? Self.makeRing(in: view)
+            rings[id] = ring
             ring.frame = view.bounds.insetBy(dx: outset - width, dy: outset - width)
-            ring.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
             ring.cornerRadius = CGFloat(model.settings.highlight.outerRadius)
-            ring.cornerCurve = .continuous
             ring.borderWidth = width
             ring.borderColor = color.cgColor
-            if style == .glow {
-                ring.shadowColor = color.cgColor
-                ring.shadowOpacity = 0.9
-                ring.shadowRadius = 10
-                ring.shadowOffset = .zero
-            }
-            view.layer?.addSublayer(ring)
+            ring.shadowColor = color.cgColor
+            ring.shadowOpacity = style == .glow ? 0.9 : 0
+            ring.shadowRadius = 10
+            ring.shadowOffset = .zero
             panel.order(.above, relativeTo: Int(id))
         }
+        CATransaction.commit()
+    }
+
+    /// A border ring that never animates on its own: it moves and restyles only when told to.
+    private static func makeRing(in view: NSView) -> CALayer {
+        view.layer?.sublayers?.forEach { $0.removeFromSuperlayer() }
+        let ring = CALayer()
+        ring.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
+        ring.cornerCurve = .continuous
+        let still = NSNull()
+        ring.actions = [
+            "bounds": still, "position": still, "frame": still, "borderColor": still, "borderWidth": still,
+            "cornerRadius": still, "shadowColor": still, "shadowOpacity": still, "shadowRadius": still,
+            "shadowOffset": still,
+        ]
+        view.layer?.addSublayer(ring)
+        return ring
     }
 
     /// How far a border panel reaches past its window: the ring, or the room a glow needs.
@@ -177,13 +196,21 @@ final class OverlayCenter {
         highlight.style == .glow ? 16 : CGFloat(highlight.width)
     }
 
-    /// Keeps a window's border and bar with it while it slides, a step at a time.
-    func follow(_ id: WindowID, to frame: CGRect, highlight: AppSettings.Highlight) {
-        if let panel = borders[id] {
-            let outset = Self.borderOutset(highlight)
-            panel.setFrame(Displays.toAppKit(frame.insetBy(dx: -outset, dy: -outset)), display: false)
+    /// Keeps windows' borders and bars with them while they move, a step at a time. The moves show at once
+    /// rather than when the run loop next idles, so they don't trail the windows.
+    func follow(_ frames: [WindowID: CGRect], highlight: AppSettings.Highlight) {
+        guard !frames.isEmpty else { return }
+        let outset = Self.borderOutset(highlight)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for (id, frame) in frames {
+            if let panel = borders[id] {
+                panel.setFrame(Displays.toAppKit(frame.insetBy(dx: -outset, dy: -outset)), display: false)
+            }
+            grips[id]?.follow(frame)
         }
-        grips[id]?.follow(frame)
+        CATransaction.commit()
+        CATransaction.flush()
     }
 
     // MARK: Curtains

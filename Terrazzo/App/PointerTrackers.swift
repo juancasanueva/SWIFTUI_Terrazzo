@@ -58,6 +58,8 @@ final class DragTracker {
 
     private func dragged() {
         guard let id = window, let frame = controller.ax.currentFrame(of: id) else { return }
+        // Passes wait until release, so the border keeps up with the window here instead.
+        controller.overlays.follow([id: frame], highlight: controller.settings.highlight)
         if kind == nil {
             if abs(frame.width - startFrame.width) > 1 || abs(frame.height - startFrame.height) > 1 {
                 kind = .resize
