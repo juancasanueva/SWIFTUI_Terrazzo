@@ -155,6 +155,33 @@ struct TilingStateTests {
         #expect(tiles(state, showing).isEmpty)
     }
 
+    /// A hidden workspace moved to its display's new Space keeps the layout, window count and column width
+    /// chosen for it, instead of falling back to the defaults when it next shows.
+    @Test func aHiddenWorkspaceKeepsItsLayoutWhenItsDisplayGetsANewSpace() {
+        let parked = WorkspaceKey(display: "R", space: 29, virtual: 8)
+        var state = TilingState()
+        let before = TilingContext(
+            screens: [ScreenGeometry(key: parked, area: rightArea)], policy: TilingPolicy(gap: 0),
+            minimumSize: { _ in .zero })
+        _ = state.reconcile(snapshot([1, 2], on: parked), context: before)
+        state.setKind(.scrolling, on: parked, context: before)
+        _ = state.setCount(2, on: parked, context: before)
+        state.setColumnWidth(.third, on: parked, context: before)
+
+        let showing = WorkspaceKey(display: "R", space: 1, virtual: 7)
+        let after = TilingContext(
+            screens: [ScreenGeometry(key: showing, area: rightArea)], policy: TilingPolicy(gap: 0),
+            minimumSize: { _ in .zero })
+        _ = state.reconcile(snapshot([1, 2], on: showing), context: after)
+        let moved = WorkspaceKey(display: "R", space: 1, virtual: 8)
+        #expect(state.key(of: 1) == moved)
+        #expect(state.key(of: 2) == moved)
+        #expect(state.workspaces[moved]?.kind == .scrolling)
+        #expect(state.workspaces[moved]?.count == 2)
+        #expect(state.workspaces[moved]?.columnWidth == .third)
+        #expect(state.workspaces[showing]?.kind == nil)
+    }
+
     /// A window that strays from a workspace still showing goes back to its slot.
     @Test func aWindowOnAnotherDisplayStaysInAWorkspaceThatIsShowing() {
         let ctx = context(oneScreen: false)
