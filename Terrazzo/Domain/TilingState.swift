@@ -150,6 +150,15 @@ struct Workspace: Equatable, Sendable {
     var firstColumn = 0
     /// In the dwindle layout, how the tiles split the screen. Nil while not in that layout.
     var splits: SplitTree?
+
+    /// Takes the layout, window count and column width `other` chose where this workspace chose none, so a
+    /// workspace that moves to another key keeps its choices instead of falling back to the defaults.
+    mutating func adoptChoices(of other: Workspace?) {
+        guard let other else { return }
+        kind = kind ?? other.kind
+        count = count ?? other.count
+        columnWidth = columnWidth ?? other.columnWidth
+    }
 }
 
 struct TilingState: Equatable {
@@ -207,12 +216,14 @@ struct TilingState: Equatable {
             guard stored.display == window.key.display || !spaceShowing else { continue }
             let target = WorkspaceKey(display: window.key.display, space: window.key.space, virtual: stored.virtual)
             guard target != stored else { continue }
+            let left = workspaces[stored]
             remove(window.id, minimized: false, context: context)
             if activeKeys.contains(target) {
                 added.append(ObservedWindow(id: window.id, app: window.app, key: target, frame: window.frame))
             } else {
                 // Limits of a workspace that isn't showing are unknown; it is normalized when it returns.
                 apps[window.id] = window.app
+                workspaces[target, default: Workspace()].adoptChoices(of: left)
                 workspaces[target, default: Workspace()].tiles.append(Tile(windows: [window.id]))
             }
         }
@@ -725,6 +736,7 @@ struct TilingState: Equatable {
         var merged = workspaces[target] ?? Workspace()
         merged.tiles += moved.tiles
         merged.overflow += moved.overflow
+        merged.adoptChoices(of: moved)
         workspaces[target] = merged
         normalize(target, pull: false, context: context)
     }

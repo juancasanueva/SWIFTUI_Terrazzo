@@ -618,6 +618,28 @@ struct VirtualWorkspacesTests {
         #expect(state.apps[1] == "app")
     }
 
+    @Test func mergingKeepsTheLayoutChosenForTheWorkspace() {
+        let source = WorkspaceKey(display: "A", space: 1, virtual: 2)
+        let target = WorkspaceKey(display: "B", space: 1, virtual: 2)
+        var state = filled([1, 2], on: source)
+        state.setKind(.scrolling, on: source, context: context(showing: source))
+        state.setColumnWidth(.twoThirds, on: source, context: context(showing: source))
+        state.mergeWorkspace(from: source, into: target, context: context(showing: target))
+        #expect(state.workspaces[target]?.kind == .scrolling)
+        #expect(state.workspaces[target]?.columnWidth == .twoThirds)
+    }
+
+    @Test func mergingKeepsTheLayoutTheTargetDisplayAlreadyChose() {
+        let source = WorkspaceKey(display: "A", space: 1, virtual: 2)
+        let target = WorkspaceKey(display: "B", space: 1, virtual: 2)
+        var state = filled([1, 2], on: source)
+        state.setKind(.scrolling, on: source, context: context(showing: source))
+        state.setKind(.columns, on: target, context: context(showing: target))
+        state.mergeWorkspace(from: source, into: target, context: context(showing: target))
+        #expect(state.workspaces[target]?.kind == .columns)
+        #expect(state.workspaces[target]?.tiles.map(\.windows) == [[1], [2]])
+    }
+
     private let one = WorkspaceKey(display: "A", space: 1)
     private let three = WorkspaceKey(display: "A", space: 1, virtual: 3)
 
