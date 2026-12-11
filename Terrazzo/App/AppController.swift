@@ -120,8 +120,7 @@ final class AppController {
     @ObservationIgnored private var lastApplied: [WindowID: (requested: CGRect, accepted: CGRect)] = [:]
     /// Scrolling-layout windows sliding to their new place, with when each slide began. A window that
     /// arrived stays listed until every slide has, so it is neither placed nor scanned elsewhere meanwhile.
-    @ObservationIgnored private var slides:
-        [WindowID: (slide: WindowSlide, start: ContinuousClock.Instant, arrived: Bool)] = [:]
+    @ObservationIgnored private var slides: [WindowID: SlideInProgress] = [:]
     @ObservationIgnored private var slideTask: Task<Void, Never>?
     /// Where each window of a scrolling strip sat on it after the last pass.
     @ObservationIgnored private var lastStripFrames: [WindowID: CGRect] = [:]
@@ -937,11 +936,17 @@ final class AppController {
 
     /// Puts every window where the plan says. Returns how many actually had to move.
     @discardableResult
-    func apply(context: TilingContext? = nil, depth: Int = 0) -> Int {
+    /// With `bordersFirst`, borders and bars go to the planned frames before the windows are asked to move, so
+    /// they keep up while the user drags; the pass corrects them if an app refuses its frame.
+    func apply(context: TilingContext? = nil, depth: Int = 0, bordersFirst: Bool = false) -> Int {
         guard isOperating else { return 0 }
         let context = context ?? self.context()
         let plan = state.plan(context: context)
         var moved = startSlides(context: context)
+        if bordersFirst {
+            let planned = plan.placements.filter { slides[$0.id] == nil }.map { ($0.id, $0.frame) }
+            overlays.follow(Dictionary(planned) { $1 }, highlight: settings.highlight)
+        }
         var learnedNewMinimum = false
 
         for placement in plan.placements {
@@ -1036,7 +1041,7 @@ final class AppController {
                 previous: previous, next: moving, live: live, display: display.frame,
                 freeSides: ScrollingStrip.peekSides(display: display.frame, others: others))
             for (id, slide) in found {
-                slides[id] = (slide, now, false)
+                slides[id] = SlideInProgress(slide, start: now)
                 started += 1
             }
         }
@@ -1044,11 +1049,9 @@ final class AppController {
         return started
     }
 
-    /// Where a sliding window is now, so its border and bar can stay with it.
+    /// Where a sliding window was last sent, so its border and bar stay with it and never run ahead.
     private func slidingFrame(of id: WindowID) -> CGRect? {
-        guard let entry = slides[id] else { return nil }
-        if entry.arrived { return entry.slide.to }
-        return entry.slide.frame(at: (ContinuousClock.now - entry.start) / StripSlides.duration)
+        slides[id]?.shown
     }
 
     /// Moves every sliding window a step about every frame until all have arrived, then lets a pass settle
@@ -1058,20 +1061,20 @@ final class AppController {
         slideTask = Task { [weak self] in
             while let self, isOperating, slides.values.contains(where: { !$0.arrived }) {
                 let stepStart = ContinuousClock.now
-                for (id, entry) in slides where !entry.arrived {
-                    let progress = (stepStart - entry.start) / StripSlides.duration
-                    let frame = entry.slide.frame(at: progress)
-                    ax.slide(id, to: frame.origin)
-                    overlays.follow(id, to: frame, highlight: settings.highlight)
-                    if progress >= 1 { slides[id]?.arrived = true }
+                var steps: [WindowID: CGRect] = [:]
+                for id in slides.keys where slides[id]?.arrived == false {
+                    steps[id] = slides[id]?.step(at: stepStart)
                 }
+                // Borders and bars move first: the window moves are slow calls, and a border sent after them
+                // trails behind.
+                overlays.follow(steps, highlight: settings.highlight)
+                for (id, frame) in steps { ax.slide(id, to: frame.origin) }
                 // Apps too slow to keep up would stutter: everything goes straight to its end instead.
                 if ContinuousClock.now - stepStart > .milliseconds(50) {
-                    for (id, entry) in slides where !entry.arrived {
-                        ax.slide(id, to: entry.slide.to.origin)
-                        overlays.follow(id, to: entry.slide.to, highlight: settings.highlight)
-                        slides[id]?.arrived = true
-                    }
+                    var ends: [WindowID: CGRect] = [:]
+                    for id in slides.keys where slides[id]?.arrived == false { ends[id] = slides[id]?.finish() }
+                    overlays.follow(ends, highlight: settings.highlight)
+                    for (id, frame) in ends { ax.slide(id, to: frame.origin) }
                 }
                 try? await Task.sleep(for: .milliseconds(16))
             }
@@ -1489,7 +1492,8 @@ final class AppController {
     func moveDivider(_ divider: DividerID, to position: CGFloat) {
         let context = context()
         guard state.moveDivider(divider, to: position, context: context) else { return }
-        apply(context: context)
+        // Resizing windows are slow calls; a border sent after them trails the divider.
+        apply(context: context, bordersFirst: true)
     }
 
     /// Windows that refused a size while the button was down get asked again, so their minimum can be learned.

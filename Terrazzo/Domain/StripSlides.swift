@@ -16,6 +16,36 @@ struct WindowSlide: Equatable, Sendable {
     }
 }
 
+/// A slide under way, and the frame last sent to its window. Borders and bars follow that frame, not the
+/// clock, so they never run ahead of the window.
+struct SlideInProgress: Equatable, Sendable {
+    let slide: WindowSlide
+    let start: ContinuousClock.Instant
+    private(set) var shown: CGRect
+    private(set) var arrived = false
+
+    init(_ slide: WindowSlide, start: ContinuousClock.Instant) {
+        self.slide = slide
+        self.start = start
+        shown = slide.from
+    }
+
+    /// The step to send at `now`, remembered as shown; the step that reaches the end arrives.
+    mutating func step(at now: ContinuousClock.Instant) -> CGRect {
+        let progress = (now - start) / StripSlides.duration
+        shown = slide.frame(at: progress)
+        if progress >= 1 { arrived = true }
+        return shown
+    }
+
+    /// Skips the rest of the way, for a window too slow to keep up.
+    mutating func finish() -> CGRect {
+        shown = slide.to
+        arrived = true
+        return shown
+    }
+}
+
 /// Which windows slide when a scrolling strip moves, instead of jumping to their new place.
 enum StripSlides {
     static let duration: Duration = .milliseconds(200)
