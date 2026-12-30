@@ -290,7 +290,7 @@ final class OverlayCenter {
         if scratchpadLabel == nil {
             let label = Self.addMessage(String(localized: "Scratchpad"), to: panel)
             let text = label.intrinsicContentSize
-            panel.setContentSize(CGSize(width: ceil(text.width) + 32, height: ceil(text.height) + 14))
+            panel.setContentSize(CGSize(width: ceil(text.width) + 32, height: ceil(text.height) + 8))
             scratchpadLabel = panel
         }
         panel.setFrame(

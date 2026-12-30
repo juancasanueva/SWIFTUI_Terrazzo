@@ -293,7 +293,7 @@ struct ScratchpadTests {
     @Test func theOpenScratchpadIsCenteredOverTheWorkspace() {
         var state = arranged()
         let placements = state.plan(context: context(open: true)).placements
-        #expect(placements.first { $0.id == 2 }?.frame == CGRect(x: 48, y: 48, width: 1904, height: 904))
+        #expect(placements.first { $0.id == 2 }?.frame == CGRect(x: 20, y: 20, width: 1960, height: 944))
         #expect(placements.first { $0.id == 1 }?.frame.minX == 0)
         // Floating windows are the user's to place.
         #expect(!placements.contains { $0.id == 9 })
@@ -335,15 +335,17 @@ struct ScratchpadTests {
     }
 
     @Test(arguments: [CGSize(width: 1280, height: 700), CGSize(width: 3440, height: 1400)])
-    func itLeavesTheSameNarrowMarginOnEverySide(_ size: CGSize) {
+    func itLeavesANarrowMarginWithRoomForTheLabelBelow(_ size: CGSize) {
         let screen = CGRect(origin: CGPoint(x: 100, y: 50), size: size)
-        #expect(ScratchpadLayout.area(in: screen) == screen.insetBy(dx: 48, dy: 48))
+        #expect(
+            ScratchpadLayout.area(in: screen)
+                == CGRect(x: 120, y: 70, width: size.width - 40, height: size.height - 56))
     }
 
     @Test func itsLabelSitsInTheMiddleOfTheRoomBelowIt() {
         let screen = CGRect(x: 100, y: 50, width: 1000, height: 1000)
-        let frame = ScratchpadLayout.labelFrame(CGSize(width: 121, height: 30), in: screen)
-        #expect(frame == CGRect(x: 540, y: 1011, width: 121, height: 30))
+        let frame = ScratchpadLayout.labelFrame(CGSize(width: 121, height: 24), in: screen)
+        #expect(frame == CGRect(x: 540, y: 1020, width: 121, height: 24))
         #expect(!frame.intersects(ScratchpadLayout.area(in: screen)))
     }
 

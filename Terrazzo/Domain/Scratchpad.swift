@@ -21,11 +21,15 @@ struct FloatingWindow: Codable, Equatable, Sendable {
 }
 
 enum ScratchpadLayout {
-    /// Shows a rim of the workspace behind on every side, with room for the label below.
-    static let margin: CGFloat = 48
+    /// Shows a thin rim of the workspace behind.
+    static let margin: CGFloat = 20
+    /// Below, the label needs room.
+    static let bottomMargin: CGFloat = 36
 
     static func area(in screen: CGRect) -> CGRect {
-        screen.insetBy(dx: margin, dy: margin)
+        CGRect(
+            x: screen.minX + margin, y: screen.minY + margin, width: screen.width - 2 * margin,
+            height: screen.height - margin - bottomMargin)
     }
 
     /// Where the label naming it goes: in the middle of the room left below it.
