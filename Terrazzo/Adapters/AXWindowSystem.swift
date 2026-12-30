@@ -72,6 +72,9 @@ final class AXWindowSystem {
         return cache.values.flatMap { $0 }
     }
 
+    /// Ends the wait for an app that stopped answering: the user just went to it, so it may be back.
+    func askAgain(_ pid: pid_t) { silentApps.answered(pid) }
+
     func forgetAll() {
         for observer in observers.values {
             CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .defaultMode)

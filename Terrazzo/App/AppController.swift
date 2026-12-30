@@ -172,6 +172,11 @@ final class AppController {
         ] {
             workspace.addObserver(forName: name, object: nil, queue: .main, using: refreshAll)
         }
+        workspace.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) {
+            [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            if let app { self?.ax.askAgain(app.processIdentifier) }
+        }
         // A launching app has no windows yet, and may not answer until it finishes starting.
         workspace.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) {
             [weak self] _ in
@@ -248,9 +253,9 @@ final class AppController {
             hoverFocus.update(enabled: settings.hoverFocus)
             scheduleRefresh(pid: nil)
         } else {
+            hideScratchpad()
             // Windows stay where they are, except parked ones, which would be out of reach.
             revealHiddenWindows()
-            scratchpad = nil
             hotKeys.unregisterAll()
             dragTracker.stop()
             hoverFocus.update(enabled: false)
@@ -1080,11 +1085,12 @@ final class AppController {
         return true
     }
 
-    private func placeFloating(_ id: WindowID, on key: WorkspaceKey, context: TilingContext) {
+    private func placeFloating(_ id: WindowID, on key: WorkspaceKey, context: TilingContext) -> Bool {
         guard let size = ax.currentFrame(of: id)?.size,
             let origin = floatingOrigin(of: id, size: size, on: key, context: context)
-        else { return }
+        else { return false }
         ax.move(id, to: origin)
+        return true
     }
 
     /// Where a window floating in the scratchpad shows, on the display of `key`.
@@ -1112,7 +1118,8 @@ final class AppController {
         for screen in context.screens {
             for id in state.allWindows(on: screen.key) where !parked.contains(id) && hiddenWindows.remove(id) != nil {
                 if state.isFloatingInScratchpad(id) {
-                    placeFloating(id, on: screen.key, context: context)
+                    // Still parked if its app didn't answer: its corner must not pass for the place it was left in.
+                    if !placeFloating(id, on: screen.key, context: context) { hiddenWindows.insert(id) }
                 } else {
                     center(id, context: context)
                 }
