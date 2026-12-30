@@ -246,7 +246,7 @@ struct ShortcutMap: Codable, Equatable, Sendable {
 
     /// Actions whose default keys arrived after people had chosen their own: keys already given to another action
     /// stay with it.
-    static let yieldingDefaults: [ShortcutAction] = [.scratchpad, .moveToScratchpad, .swapSplit]
+    static let yieldingDefaults: Set<ShortcutAction> = [.scratchpad, .moveToScratchpad, .swapSplit]
 
     var enabled = true
     var prefix: ShortcutPrefix = .controlOption
@@ -259,6 +259,15 @@ struct ShortcutMap: Codable, Equatable, Sendable {
         if let binding = bindings[action.rawValue] {
             return binding == Self.off ? nil : KeyCombo(string: binding)
         }
+        let combo = defaultCombo(for: action)
+        if Self.yieldingDefaults.contains(action),
+            bindings.contains(where: { ShortcutAction(rawValue: $0) != nil && KeyCombo(string: $1) == combo }) {
+            return nil
+        }
+        return combo
+    }
+
+    private func defaultCombo(for action: ShortcutAction) -> KeyCombo? {
         if let number = action.workspaceNumber, let key = ShortcutKey(rawValue: "\(number)") {
             return KeyCombo(key: key, modifiers: .control)
         }
@@ -332,10 +341,6 @@ struct ShortcutMap: Codable, Equatable, Sendable {
         var result: [ShortcutAction: KeyCombo] = [:]
         for action in ShortcutAction.allCases {
             if let combo = combo(for: action) { result[action] = combo }
-        }
-        let chosen = result.filter { bindings[$0.key.rawValue] != nil }
-        for action in Self.yieldingDefaults where chosen[action] == nil {
-            if let combo = result[action], chosen.values.contains(combo) { result[action] = nil }
         }
         return result
     }

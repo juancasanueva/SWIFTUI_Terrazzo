@@ -129,6 +129,49 @@ struct ScratchpadTests {
         #expect(state.apps[3] == "app3")
     }
 
+    enum Origin: CaseIterable, Sendable { case tiled, stacked, waiting, floating }
+
+    /// Whatever the workspace holds, the window ends up there, once, and in sight.
+    @Test(arguments: Origin.allCases, FullScreenBehavior.allCases)
+    func takingAWindowBackLosesNothing(_ origin: Origin, whenFull: FullScreenBehavior) {
+        let behind: [Workspace?] = [
+            nil, Workspace(), Workspace(tiles: [Tile(windows: [1])]),
+            Workspace(tiles: [Tile(windows: [1]), Tile(windows: [2])]),
+            Workspace(tiles: [Tile(windows: [1])], cleanSet: [1]), Workspace(tiles: [Tile(windows: [1])], zoomed: 1),
+        ]
+        for into in MoveIntoFullBehavior.allCases {
+            for workspace in behind {
+                var context = context()
+                context.policy = TilingPolicy(gap: 0, whenFull: whenFull, movingIntoFull: into)
+                context.policy.count = 2
+                var state = TilingState()
+                for id: WindowID in [1, 2, 50, 51, 52] { state.apps[id] = "app\(id)" }
+                state.workspaces[one] = workspace
+                state.workspaces[pad] =
+                    switch origin {
+                    case .tiled: Workspace(tiles: [Tile(windows: [50]), Tile(windows: [51])])
+                    case .stacked: Workspace(tiles: [Tile(windows: [51, 50])])
+                    case .waiting:
+                        Workspace(tiles: [Tile(windows: [51]), Tile(windows: [52])], overflow: [50])
+                    case .floating: Workspace(tiles: [Tile(windows: [51])], floating: [FloatingWindow(id: 50)])
+                    }
+                let inside = Set(state.allWindows(on: pad))
+                let outside = state.allWindows(on: one)
+                state.takeFromScratchpad(50, to: one, context: context)
+                state.show(50)
+                #expect(Set(state.allWindows(on: pad)) == inside.subtracting([50]))
+                if origin == .floating {
+                    #expect(state.userFloats == [50])
+                    #expect(state.allWindows(on: one) == outside)
+                } else {
+                    #expect(state.allWindows(on: one).sorted() == (outside + [50]).sorted())
+                    let plan = state.plan(context: context)
+                    #expect(plan.showing.contains(50) || plan.centered.contains(50))
+                }
+            }
+        }
+    }
+
     @Test func aScratchpadLeftWithOnlyAWaitingWindowStillOpens() {
         let (hidden, open) = fullAtOne()
         var state = TilingState()
@@ -187,17 +230,37 @@ struct ScratchpadTests {
         }
         var state = TilingState()
         state.sendToScratchpad(9, app: "t", on: pad, offset: CGPoint(x: 5, y: 5), context: context())
-        state.followFloatingTabs(on: pad, among: [tab(9)])
+        state.followFloatingTabs(on: pad, among: [tab(9)], arrivals: [])
         // Another app's window in the same place, or the same app's elsewhere, is no tab of it.
-        state.followFloatingTabs(on: pad, among: [tab(10, app: "other"), tab(11, x: 0)])
+        state.followFloatingTabs(on: pad, among: [tab(10, app: "other"), tab(11, x: 0)], arrivals: [10, 11])
         #expect(state.allWindows(on: pad) == [9])
-        state.followFloatingTabs(on: pad, among: [tab(12)])
+        // Nor is one that was there all along when the floating one closes.
+        state.followFloatingTabs(on: pad, among: [tab(12)], arrivals: [])
+        #expect(state.allWindows(on: pad) == [9])
+        state.followFloatingTabs(on: pad, among: [tab(12)], arrivals: [12])
         #expect(state.workspaces[pad]?.floating == [FloatingWindow(id: 12, offset: CGPoint(x: 5, y: 5))])
         #expect(state.apps[12] == "t")
         // And back, once the window has moved.
-        state.followFloatingTabs(on: pad, among: [tab(12, x: 100)])
-        state.followFloatingTabs(on: pad, among: [tab(9, x: 100)])
+        state.followFloatingTabs(on: pad, among: [tab(12, x: 100)], arrivals: [])
+        state.followFloatingTabs(on: pad, among: [tab(9, x: 100)], arrivals: [9])
         #expect(state.allWindows(on: pad) == [9])
+        // The first extra tab can bring a tab bar that makes the window taller.
+        var taller = tab(13, x: 100)
+        taller.frame.size.height += 28
+        state.followFloatingTabs(on: pad, among: [taller], arrivals: [13])
+        #expect(state.allWindows(on: pad) == [13])
+    }
+
+    @Test func aWindowIsAnArrivalForAMomentAfterItIsFirstListed() {
+        var arrivals = WindowArrivals()
+        arrivals.listed([1], at: start)
+        arrivals.listed([1, 2], at: start + 5)
+        #expect(arrivals.recent(at: start + 5.5) == [2])
+        #expect(arrivals.recent(at: start + 7) == [])
+        // A tab picked again is listed anew.
+        arrivals.listed([2], at: start + 8)
+        arrivals.listed([1], at: start + 9)
+        #expect(arrivals.recent(at: start + 9) == [1])
     }
 
     @Test func aFloatingWindowStaysFloatingWhenItsDisplayGoesAway() {
@@ -291,6 +354,21 @@ struct ScratchpadTests {
     }
 
     // MARK: Focus
+
+    @Test func anEmptiedScratchpadGivesFocusBackUnlessTheUserHasIt() {
+        func givesBack(_ focused: WindowID?, minimized: Bool = false, inThisApp: Bool = false) -> Bool {
+            ScratchpadSession.givesFocusBack(
+                focused: focused, lastInside: 2, isMinimized: minimized, inThisApp: inThisApp)
+        }
+        // Closed: macOS leaves focus nowhere, or on a window of its choosing.
+        #expect(givesBack(nil))
+        #expect(givesBack(7))
+        #expect(givesBack(2, minimized: true))
+        // Dragged out, sent to another screen or excluded: still in use.
+        #expect(!givesBack(2))
+        // Working in Settings or the Overview.
+        #expect(!givesBack(nil, inThisApp: true))
+    }
 
     private let start = Date(timeIntervalSinceReferenceDate: 0)
 
@@ -424,6 +502,16 @@ struct ScratchpadTests {
         // Choosing keys for the scratchpad too is the user's own clash to settle.
         map.bindings["scratchpad"] = map.bindings["retile"]
         #expect(map.active[.scratchpad] != nil)
+    }
+
+    @Test func aDefaultThatYieldedIsNotShownAsTaken() {
+        var map = ShortcutMap()
+        #expect(map.combo(for: .scratchpad) == KeyCombo(key: .s, modifiers: [.control, .option]))
+        map.bindings["retile"] = map.combo(for: .scratchpad)?.string
+        #expect(map.combo(for: .scratchpad) == nil)
+        // A name this version doesn't know takes no keys.
+        map.bindings = ["unheardOf": KeyCombo(key: .s, modifiers: [.control, .option]).string]
+        #expect(map.combo(for: .scratchpad) != nil)
     }
 
     // MARK: Overview

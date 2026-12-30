@@ -285,11 +285,24 @@ struct TilingState: Equatable {
             && abs(last.width - window.frame.width) < 2 && abs(last.height - window.frame.height) < 2
     }
 
+    /// How much a tab bar can add to a window's height.
+    private static let tabBarRoom: CGFloat = 40
+
     /// Follows windows floating in the open scratchpad from one native tab to the next: each tab is a window of
-    /// its own, and only the selected one is listed. `listed` is every window in sight, tileable or not.
-    mutating func followFloatingTabs(on scratchpad: WorkspaceKey, among listed: [ObservedWindow]) {
+    /// its own, and only the selected one is listed. `listed` is every window in sight, tileable or not, and
+    /// `arrivals` those just listed: one that was there before can't be the tab that took over.
+    mutating func followFloatingTabs(
+        on scratchpad: WorkspaceKey, among listed: [ObservedWindow], arrivals: Set<WindowID>
+    ) {
         for id in workspaces[scratchpad]?.floating.map(\.id) ?? [] where !listed.contains(where: { $0.id == id }) {
-            guard let tab = listed.first(where: { !isTracked($0.id) && isTabReplacement($0, of: id) }) else { continue }
+            guard let last = lastFrames[id],
+                let tab = listed.first(where: {
+                    arrivals.contains($0.id) && !isTracked($0.id) && $0.app == apps[id]
+                        && abs(last.minX - $0.frame.minX) < 2 && abs(last.width - $0.frame.width) < 2
+                        && abs(last.minY - $0.frame.minY) < Self.tabBarRoom
+                        && abs(last.maxY - $0.frame.maxY) < Self.tabBarRoom
+                })
+            else { continue }
             replace(id, with: tab)
             userFloats.remove(tab.id)
         }

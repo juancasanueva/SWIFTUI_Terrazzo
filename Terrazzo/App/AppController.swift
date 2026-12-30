@@ -111,6 +111,7 @@ final class AppController {
     @ObservationIgnored private var scratchpad: ScratchpadSession?
     /// The window to focus the next time the scratchpad opens: the last one used in it or sent to it.
     @ObservationIgnored private var scratchpadFocus: WindowID?
+    @ObservationIgnored private var arrivals = WindowArrivals()
     /// Set when the scratchpad opens, for the next pass to bring all its windows forward.
     @ObservationIgnored private var scratchpadIsOpening = false
     @ObservationIgnored private var terminationSource: DispatchSourceSignal?
@@ -563,12 +564,13 @@ final class AppController {
         let showing = Set(context.screens.map(\.key))
         let emptyWorkspace = emptyFocus.display.map(visibleKey)
         let frontmostApp = focusedOtherApp()
+        let inSight = records.filter { !$0.isMinimized }
+        arrivals.listed(Set(inSight.map(\.id)), at: Date())
         if let key = scratchpad?.key {
             state.followFloatingTabs(
                 on: key,
-                among: records.filter { !$0.isMinimized }.map {
-                    ObservedWindow(id: $0.id, app: $0.bundleID, key: key, frame: $0.frame)
-                })
+                among: inSight.map { ObservedWindow(id: $0.id, app: $0.bundleID, key: key, frame: $0.frame) },
+                arrivals: arrivals.recent(at: Date()))
         }
         var windows: [ObservedWindow] = []
         for record in records
@@ -609,13 +611,14 @@ final class AppController {
         }
         emptyFocus.focusObserved(
             window: focused, isShown: focused.flatMap { state.key(of: $0) }.map(isShown) ?? false)
+        // Where focus is, or where it was just sent.
         var landed = focused
         if hideScratchpadIfLeft(focused) {
             context = self.context(displays: displays)
             landed = state.focused
         }
         apply(context: context)
-        movePointerIfFocusMoved(focused, displays: displays)
+        movePointerIfFocusMoved(landed, displays: displays)
         restoreCoveredStacks(context: context)
         if let display = pendingShownFocus {
             pendingShownFocus = nil
@@ -884,6 +887,7 @@ final class AppController {
         let last = scratchpadFocus.flatMap { state.key(of: $0) == target ? $0 : nil }
         guard let id = chosen ?? last ?? state.windowToFocus(on: target) else { return nil }
         scratchpad = ScratchpadSession(key: target, returnWindow: previous, openedAt: Date())
+        scratchpadFocus = id
         scratchpadIsOpening = true
         emptyFocus.windowChosen()
         lastWorkspaceSwitch = Date()
@@ -931,7 +935,11 @@ final class AppController {
     private func hideScratchpadIfLeft(_ focused: WindowID?) -> Bool {
         guard let key = scratchpad?.key else { return false }
         if state.allWindows(on: key).isEmpty {
-            closeScratchpad()
+            let givesFocusBack = ScratchpadSession.givesFocusBack(
+                focused: focused, lastInside: scratchpadFocus,
+                isMinimized: focused.flatMap { ax.record($0) }?.isMinimized ?? false,
+                inThisApp: overview.isOpen || NSApp.keyWindow != nil)
+            if givesFocusBack { closeScratchpad() } else { hideScratchpad() }
             return true
         }
         // Kept as it goes: by the time the scratchpad hides, focus is already elsewhere.
@@ -994,7 +1002,7 @@ final class AppController {
     }
 
     private func rescueFocus(from session: ScratchpadSession) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + ScratchpadSession.arrivalTime) { [weak self] in
             guard let self, isOperating, scratchpad == nil, let id = ax.focusedWindow(), state.key(of: id) == session.key
             else { return }
             // Bringing another app forward would disturb a drag.

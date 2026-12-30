@@ -141,6 +141,17 @@ struct ScratchpadSession: Equatable {
         return !untracked.isTileable && untracked.sharesApp ? .inside : .outside
     }
 
+    /// Once the scratchpad is empty, whether focus goes back to the window that had it before. It stays with the
+    /// last window used inside, `lastInside`, when that one was taken out rather than closed, and with this app
+    /// while the user works in it.
+    static func givesFocusBack(
+        focused: WindowID?, lastInside: WindowID?, isMinimized: Bool, inThisApp: Bool
+    ) -> Bool {
+        guard !inThisApp else { return false }
+        guard let focused, focused == lastInside else { return true }
+        return isMinimized
+    }
+
     /// Notes where focus is, and says whether the user has left the scratchpad.
     mutating func hasLeft(_ landing: Landing, at now: Date) -> Bool {
         switch landing {
@@ -158,6 +169,22 @@ struct ScratchpadSession: Equatable {
             return now.timeIntervalSince(outsideSince) >= Self.confirmation
         }
         return false
+    }
+}
+
+/// When each window in sight was first listed, to tell a tab just selected from a window that was there before.
+struct WindowArrivals {
+    /// The old and the new tab can be listed together for a moment.
+    static let recency: TimeInterval = 1
+
+    private var since: [WindowID: Date] = [:]
+
+    mutating func listed(_ windows: Set<WindowID>, at now: Date) {
+        since = Dictionary(uniqueKeysWithValues: windows.map { ($0, since[$0] ?? now) })
+    }
+
+    func recent(at now: Date) -> Set<WindowID> {
+        Set(since.filter { now.timeIntervalSince($0.value) < Self.recency }.keys)
     }
 }
 
