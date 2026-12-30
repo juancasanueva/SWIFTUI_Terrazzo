@@ -540,6 +540,9 @@ final class AppController {
         let pids = pendingPids
         pendingAll = false
         pendingPids = []
+        // A drag that ends as this pass starts schedules another, whose work this one already did. With nothing
+        // to look at, that one would take every window for closed.
+        guard all || !pids.isEmpty else { return }
 
         var records: [WindowRecord] = []
         if all {
