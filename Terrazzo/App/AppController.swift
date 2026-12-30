@@ -738,7 +738,11 @@ final class AppController {
         if updated != workspaceMap { workspaceMap = updated }
         bringWorkspacesToPinnedDisplays(displays: displays)
         // Its display is gone, or shows another Space.
-        if let scratchpad, !isReachable(scratchpad.key, displays: displays) { hideScratchpad() }
+        if let session = scratchpad, !isReachable(session.key, displays: displays) {
+            hideScratchpad()
+            // Another Space brings its own focus. A lost display leaves it on a window that is now out of sight.
+            if !displays.contains(where: { $0.uuid == session.key.display }) { rescueFocus(from: session) }
+        }
     }
 
     private func bringWorkspacesToPinnedDisplays(displays: [DisplayInfo]) {
@@ -912,7 +916,9 @@ final class AppController {
             Self.existingWindows()?.contains(id) != false, state.key(of: id).map(isInView) ?? true
         else {
             apply()
-            focusShowingWindow(on: visibleKey(session.key.display))
+            let isConnected = Displays.current().contains { $0.uuid == session.key.display }
+            guard let key = isConnected ? visibleKey(session.key.display) : pointerKey() else { return }
+            focusShowingWindow(on: key)
             return
         }
         showWindow(id)
@@ -1006,7 +1012,8 @@ final class AppController {
 
     private func rescueFocus(from session: ScratchpadSession) {
         DispatchQueue.main.asyncAfter(deadline: .now() + ScratchpadSession.arrivalTime) { [weak self] in
-            guard let self, isOperating, scratchpad == nil, let id = ax.focusedWindow(), state.key(of: id) == session.key
+            guard let self, isOperating, scratchpad == nil, let id = ax.focusedWindow(),
+                state.key(of: id)?.isScratchpad == true
             else { return }
             // Bringing another app forward would disturb a drag.
             if NSEvent.pressedMouseButtons == 0 { returnFocus(from: session) } else { rescueFocus(from: session) }
