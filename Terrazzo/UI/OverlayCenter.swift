@@ -52,6 +52,7 @@ final class OverlayCenter {
     /// The ring drawn in each border panel, kept and restyled rather than redrawn on every pass.
     private var rings: [WindowID: CALayer] = [:]
     private var curtains: [String: CurtainPanel] = [:]
+    private var scratchpadLabel: NSPanel?
     private var grips: [WindowID: GripPanel] = [:]
     private var dividers: [DividerID: DividerPanel] = [:]
     private var edgeMarkers: [String: EdgeMarkerPanel] = [:]
@@ -83,6 +84,7 @@ final class OverlayCenter {
         rings = [:]
         curtains.values.forEach { $0.orderOut(nil) }
         curtains = [:]
+        scratchpadLabel?.orderOut(nil)
         grips.values.forEach { $0.orderOut(nil) }
         grips = [:]
         dividers.values.forEach { $0.remove() }
@@ -94,6 +96,7 @@ final class OverlayCenter {
 
     func update(_ model: OverlayModel, controller: AppController) {
         updateCurtains(model)
+        updateScratchpadLabel(model)
         updateBorders(model)
         updateGrips(model, controller: controller)
         updateDividers(model, controller: controller)
@@ -106,7 +109,7 @@ final class OverlayCenter {
     private func updateEdgeMarkers(_ model: OverlayModel, controller: AppController) {
         var seen: Set<String> = []
         let color = NSColor(hex: model.settings.highlight.color) ?? .systemOrange
-        for screen in model.context.screens {
+        for screen in model.context.frontScreens {
             guard let waiting = model.state.edgeMarkers(on: screen.key, context: model.context) else { continue }
             for (side, count) in [(Direction.left, waiting.left), (.right, waiting.right)] where count > 0 {
                 let id = "\(screen.key.display)-\(side == .left ? "left" : "right")"
@@ -217,9 +220,19 @@ final class OverlayCenter {
 
     private func updateCurtains(_ model: OverlayModel) {
         var wanted: Set<String> = []
-        for screen in model.context.screens {
+        let scratchpad = model.context.screens.first(where: \.key.isScratchpad)?.key
+        for screen in model.context.numberedScreens {
             guard let display = Displays.current().first(where: { $0.uuid == screen.key.display }) else { continue }
             let clean = model.state.workspaces[screen.key]?.cleanSet
+            if scratchpad?.display == display.uuid {
+                // Clean Space stays as it is behind the scratchpad; raising its windows would cover it.
+                if clean != nil { wanted.insert(display.uuid) }
+                if clean != nil || !model.noPeekOn, let scratchpad {
+                    showScratchpadCurtain(model, scratchpad: scratchpad, frame: display.frame)
+                    wanted.insert(Self.scratchpadCurtain)
+                    continue
+                }
+            }
             let mode: CurtainPanel.Mode?
             if clean != nil {
                 mode = .clean(model.settings.cleanBackground.color)
@@ -251,11 +264,45 @@ final class OverlayCenter {
         }
     }
 
+    private static let scratchpadCurtain = "scratchpad"
+    /// With the blur, enough for the workspace behind the scratchpad not to draw the eye.
+    private static let scratchpadDim = 0.4
+
+    /// Blurs and dims the workspace behind the open scratchpad, just below the lowest of its windows.
+    private func showScratchpadCurtain(_ model: OverlayModel, scratchpad: WorkspaceKey, frame: CGRect) {
+        let curtain = curtains[Self.scratchpadCurtain] ?? CurtainPanel()
+        curtains[Self.scratchpadCurtain] = curtain
+        curtain.configure(mode: .dim(amount: Self.scratchpadDim, blur: true), frame: frame)
+        let windows = model.state.windowsInSight(on: scratchpad)
+        guard let lowest = Self.windowsFrontToBack().last(where: { windows.contains($0.id) }) else { return }
+        curtain.order(.below, relativeTo: Int(lowest.id))
+    }
+
+    /// Names the scratchpad below it while it is open.
+    private func updateScratchpadLabel(_ model: OverlayModel) {
+        guard let key = model.context.screens.first(where: \.key.isScratchpad)?.key,
+            let screen = model.context.numberedScreens.first(where: { $0.key.display == key.display })
+        else {
+            scratchpadLabel?.orderOut(nil)
+            return
+        }
+        let panel = scratchpadLabel ?? Self.makePanel(.zero, level: .floating)
+        if scratchpadLabel == nil {
+            let label = Self.addMessage(String(localized: "Scratchpad"), to: panel)
+            let text = label.intrinsicContentSize
+            panel.setContentSize(CGSize(width: ceil(text.width) + 32, height: ceil(text.height) + 8))
+            scratchpadLabel = panel
+        }
+        panel.setFrame(
+            Displays.toAppKit(ScratchpadLayout.labelFrame(panel.frame.size, in: screen.area)), display: true)
+        panel.orderFrontRegardless()
+    }
+
     // MARK: Grips
 
     private func updateGrips(_ model: OverlayModel, controller: AppController) {
         var seen: Set<WindowID> = []
-        for screen in model.context.screens {
+        for screen in model.context.frontScreens {
             guard let workspace = model.state.workspaces[screen.key], workspace.cleanSet == nil,
                 workspace.zoomed == nil
             else { continue }
@@ -287,7 +334,7 @@ final class OverlayCenter {
     private func updateDividers(_ model: OverlayModel, controller: AppController) {
         var seen: Set<DividerID> = []
         let frontToBack = Self.windowsFrontToBack()
-        for screen in model.context.screens {
+        for screen in model.context.frontScreens {
             let tiles = Set(model.state.workspaces[screen.key]?.tiles.flatMap(\.windows) ?? [])
             for divider in model.state.dividers(on: screen.key, context: model.context) {
                 let id = divider.id(on: screen.key)
@@ -308,7 +355,7 @@ final class OverlayCenter {
 
     /// Ordinary windows that can take a click, frontmost first. This app's own overlays don't count, and neither
     /// do border utilities, which draw over windows without taking clicks and have no app to activate.
-    private static func windowsFrontToBack() -> [StackedWindow] {
+    static func windowsFrontToBack() -> [StackedWindow] {
         let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
         let overlays = Set(NSApp.windows.filter { $0 is NSPanel }.map(\.windowNumber))
         return (list as? [[String: Any]] ?? []).compactMap { entry in
@@ -375,24 +422,8 @@ final class OverlayCenter {
             width: size.width, height: size.height)
         let panel = noticePanel ?? Self.makePanel(frame, level: .statusBar)
         if noticePanel == nil {
-            let background = NSVisualEffectView()
-            background.material = .hudWindow
-            background.state = .active
-            background.wantsLayer = true
-            background.layer?.cornerRadius = 10
-            background.layer?.masksToBounds = true
-            let label = NSTextField(labelWithString: text)
-            label.alignment = .center
-            label.font = .systemFont(ofSize: 13, weight: .medium)
-            label.translatesAutoresizingMaskIntoConstraints = false
-            background.addSubview(label)
-            NSLayoutConstraint.activate([
-                label.centerXAnchor.constraint(equalTo: background.centerXAnchor),
-                label.centerYAnchor.constraint(equalTo: background.centerYAnchor),
-            ])
-            panel.contentView = background
+            noticeLabel = Self.addMessage(text, to: panel)
             noticePanel = panel
-            noticeLabel = label
         }
         noticeLabel?.stringValue = text
         noticeLabel?.font = .systemFont(ofSize: large ? 28 : 13, weight: large ? .semibold : .medium)
@@ -402,6 +433,27 @@ final class OverlayCenter {
         noticeTimer = Timer.scheduledTimer(withTimeInterval: 2.5, repeats: false) { [weak panel] _ in
             MainActor.assumeIsolated { panel?.orderOut(nil) }
         }
+    }
+
+    /// Fills a panel with a line of text on a rounded backdrop.
+    private static func addMessage(_ text: String, to panel: NSPanel) -> NSTextField {
+        let background = NSVisualEffectView()
+        background.material = .hudWindow
+        background.state = .active
+        background.wantsLayer = true
+        background.layer?.cornerRadius = 10
+        background.layer?.masksToBounds = true
+        let label = NSTextField(labelWithString: text)
+        label.alignment = .center
+        label.font = .systemFont(ofSize: 13, weight: .medium)
+        label.translatesAutoresizingMaskIntoConstraints = false
+        background.addSubview(label)
+        NSLayoutConstraint.activate([
+            label.centerXAnchor.constraint(equalTo: background.centerXAnchor),
+            label.centerYAnchor.constraint(equalTo: background.centerYAnchor),
+        ])
+        panel.contentView = background
+        return label
     }
 }
 

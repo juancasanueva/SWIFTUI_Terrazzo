@@ -107,6 +107,13 @@ final class AppController {
     @ObservationIgnored private var pointerFollowed: (window: WindowID, display: String)?
     @ObservationIgnored private var pendingShownFocus: String?
     @ObservationIgnored private var closedFocus = ClosedWindowFocus()
+    /// The scratchpad while it is open, on one display at a time.
+    @ObservationIgnored private var scratchpad: ScratchpadSession?
+    /// The window to focus the next time the scratchpad opens: the last one used in it or sent to it.
+    @ObservationIgnored private var scratchpadFocus: WindowID?
+    @ObservationIgnored private var arrivals = WindowArrivals()
+    /// Set when the scratchpad opens, for the next pass to bring all its windows forward.
+    @ObservationIgnored private var scratchpadIsOpening = false
     @ObservationIgnored private var terminationSource: DispatchSourceSignal?
     @ObservationIgnored private var pendingPids: Set<pid_t> = []
     @ObservationIgnored private var followUps: Set<pid_t> = []
@@ -164,6 +171,11 @@ final class AppController {
             NSWorkspace.didUnhideApplicationNotification, NSWorkspace.didActivateApplicationNotification,
         ] {
             workspace.addObserver(forName: name, object: nil, queue: .main, using: refreshAll)
+        }
+        workspace.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) {
+            [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            if let app { self?.ax.askAgain(app.processIdentifier) }
         }
         // A launching app has no windows yet, and may not answer until it finishes starting.
         workspace.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) {
@@ -241,6 +253,7 @@ final class AppController {
             hoverFocus.update(enabled: settings.hoverFocus)
             scheduleRefresh(pid: nil)
         } else {
+            hideScratchpad()
             // Windows stay where they are, except parked ones, which would be out of reach.
             revealHiddenWindows()
             hotKeys.unregisterAll()
@@ -360,7 +373,9 @@ final class AppController {
             appsByNumber[key.virtual, default: []] += ids.compactMap(appName)
         }
         let focusedKey = state.focused.flatMap { state.key(of: $0) }.flatMap { isShown($0) ? $0 : nil }
-        let current = emptyFocus.display.map(workspaceMap.number(on:)) ?? (focusedKey ?? pointerKey())?.virtual
+        // The scratchpad has no number: over a workspace, that one is still the current one.
+        let current = emptyFocus.display.map(workspaceMap.number(on:))
+            ?? (focusedKey.map { visibleKey($0.display) } ?? pointerKey())?.virtual
         let report = WorkspaceReport.build(
             map: workspaceMap,
             displays: WorkspaceReport.monitorOrder(screens: displays.map(\.uuid), managed: spaces.displayOrder()),
@@ -530,6 +545,9 @@ final class AppController {
         let pids = pendingPids
         pendingAll = false
         pendingPids = []
+        // A drag that ends as this pass starts schedules another, whose work this one already did. With nothing
+        // to look at, that one would take every window for closed.
+        guard all || !pids.isEmpty else { return }
 
         var records: [WindowRecord] = []
         if all {
@@ -544,7 +562,7 @@ final class AppController {
         let previous = state.focused
         let previousKey = previous.flatMap { state.key(of: $0) }
         followFocusToWorkspace(focused)
-        let context = context(displays: displays)
+        var context = context(displays: displays)
         context.screens.forEach { hydrate($0.key) }
         for key in state.workspaces.keys where state.workspaces[key]?.cleanSet != nil {
             if !displays.contains(where: { $0.uuid == key.display }) { state.workspaces[key]?.cleanSet = nil }
@@ -554,8 +572,18 @@ final class AppController {
         let showing = Set(context.screens.map(\.key))
         let emptyWorkspace = emptyFocus.display.map(visibleKey)
         let frontmostApp = focusedOtherApp()
+        let inSight = records.filter { !$0.isMinimized }
+        arrivals.listed(Set(inSight.map(\.id)), at: Date())
+        if let key = scratchpad?.key {
+            state.followFloatingTabs(
+                on: key,
+                among: inSight.map { ObservedWindow(id: $0.id, app: $0.bundleID, key: key, frame: $0.frame) },
+                arrivals: arrivals.recent(at: Date()))
+        }
         var windows: [ObservedWindow] = []
-        for record in records where record.isTileable && !record.isMinimized && !excluded.contains(record.bundleID) {
+        for record in records
+        where !record.isMinimized
+            && (record.isTileable && !excluded.contains(record.bundleID) || state.isFloatingInScratchpad(record.id)) {
             if isParked(record.id, displays: displays) { continue }
             guard
                 var key = VirtualWorkspaces.observedKey(
@@ -591,14 +619,20 @@ final class AppController {
         }
         emptyFocus.focusObserved(
             window: focused, isShown: focused.flatMap { state.key(of: $0) }.map(isShown) ?? false)
+        // Where focus is, or where it was just sent.
+        var landed = focused
+        if hideScratchpadIfLeft(focused) {
+            context = self.context(displays: displays)
+            landed = state.focused
+        }
         apply(context: context)
-        movePointerIfFocusMoved(focused, displays: displays)
+        movePointerIfFocusMoved(landed, displays: displays)
         restoreCoveredStacks(context: context)
         if let display = pendingShownFocus {
             pendingShownFocus = nil
-            focusShowingWindow(on: visibleKey(display))
+            focusShowingWindow(on: frontKey(display))
         } else {
-            refocusAfterClose(focused, showing: showing)
+            refocusAfterClose(landed, showing: showing)
         }
     }
 
@@ -608,10 +642,12 @@ final class AppController {
         // A dialog, a floating window or another app's window that is in view is a fine place for focus.
         // The Overview keeps keyboard focus while a window is closed from it.
         guard !overview.isOpen else { return }
-        let focusIsShown = focused.map { id in state.key(of: id).map(showing.contains) ?? true } ?? false
+        // After a window of the scratchpad closes, macOS often picks one behind it.
+        let inFront = scratchpad.map { [$0.key] } ?? showing
+        let focusIsShown = focused.map { id in state.key(of: id).map(inFront.contains) ?? true } ?? false
         guard let display = closedFocus.displayToRefocus(focusIsShown: focusIsShown, at: Date()) else { return }
-        let key = visibleKey(display)
-        guard state.workspaces[key]?.tiles.isEmpty == false else { return }
+        let key = frontKey(display)
+        guard state.windowToFocus(on: key) != nil else { return }
         focusShowingWindow(on: key)
     }
 
@@ -641,10 +677,12 @@ final class AppController {
 
     private func raiseCoveredStacks(appName: String, context: TilingContext) {
         let covered = state.showingWindowsCovered(byApp: appName, on: context.screens.map(\.key))
-        guard !covered.isEmpty else { return }
-        covered.forEach(ax.raise)
-        // Raising can take the keyboard within an app, so the focused window goes last.
-        if let focused = state.focused { ax.raise(focused) }
+        if !covered.isEmpty {
+            covered.forEach(ax.raise)
+            // Raising can take the keyboard within an app, so the focused window goes last.
+            if let focused = state.focused { ax.raise(focused) }
+        }
+        if keepScratchpadOnTop(context: context) { updateOverlays(context: context) }
     }
 
     /// Window numbers on every Space, hidden or not. Uses numbers only.
@@ -669,6 +707,11 @@ final class AppController {
             virtual: workspaceMap.number(on: display))
     }
 
+    /// The workspace on top on a display: the scratchpad while it is open there.
+    private func frontKey(_ display: String) -> WorkspaceKey {
+        scratchpad.map(\.key).flatMap { $0.display == display ? $0 : nil } ?? visibleKey(display)
+    }
+
     /// True for windows of a workspace that isn't showing on their current Space and connected display.
     private func isParked(_ id: WindowID, displays: [DisplayInfo]) -> Bool {
         guard let stored = state.key(of: id), displays.contains(where: { $0.uuid == stored.display }) else {
@@ -678,7 +721,7 @@ final class AppController {
     }
 
     func isShown(_ key: WorkspaceKey) -> Bool {
-        key.virtual == workspaceMap.number(on: key.display)
+        key.isScratchpad ? key == scratchpad?.key : key.virtual == workspaceMap.number(on: key.display)
     }
 
     func isParked(_ id: WindowID) -> Bool { hiddenWindows.contains(id) }
@@ -689,7 +732,7 @@ final class AppController {
         updated.setPins(VirtualWorkspaces.resolvePins(settings.workspaceDisplays, displays: displays))
         var occupied: [Int: String] = [:]
         for (key, workspace) in state.workspaces
-        where !workspace.tiles.isEmpty && key.space == spaces.activeSpace(ofDisplay: key.display)
+        where !key.isScratchpad && !workspace.tiles.isEmpty && key.space == spaces.activeSpace(ofDisplay: key.display)
             && displays.contains(where: { $0.uuid == key.display }) {
             // A number can hold windows on two displays for a moment; the one showing it keeps it.
             if occupied[key.virtual] == nil || workspaceMap.display(showing: key.virtual) == key.display {
@@ -699,6 +742,12 @@ final class AppController {
         updated.sync(displays: displays.map(\.uuid), occupied: occupied)
         if updated != workspaceMap { workspaceMap = updated }
         bringWorkspacesToPinnedDisplays(displays: displays)
+        // Its display is gone, or shows another Space.
+        if let session = scratchpad, !isReachable(session.key, displays: displays) {
+            hideScratchpad()
+            // Another Space brings its own focus. A lost display leaves it on a window that is now out of sight.
+            if !displays.contains(where: { $0.uuid == session.key.display }) { rescueFocus(from: session) }
+        }
     }
 
     private func bringWorkspacesToPinnedDisplays(displays: [DisplayInfo]) {
@@ -729,6 +778,10 @@ final class AppController {
         }
         // Quitting an app can hand focus to a parked window a moment later, once the window is forgotten.
         if closedFocus.isPending(at: Date()) { return }
+        if key.isScratchpad {
+            openScratchpad(on: pointerKey()?.display ?? key.display, focusing: focused, returningTo: state.focused)
+            return
+        }
         _ = workspaceMap.show(key.virtual, focusedDisplay: key.display, isEmpty: false)
     }
 
@@ -744,6 +797,7 @@ final class AppController {
         guard isOperating else { return }
         syncWorkspaces()
         guard let focusedDisplay = activeKey()?.display else { return }
+        hideScratchpad()
         let display = workspaceMap.show(number, focusedDisplay: focusedDisplay, isEmpty: isWorkspaceEmpty(number))
         lastWorkspaceSwitch = Date()
         let key = visibleKey(display)
@@ -771,6 +825,8 @@ final class AppController {
         if settings.followMovedWindow {
             showWindow(id)
             movePointer(toWindow: id, displays: Displays.current())
+        } else if source.isScratchpad, state.allWindows(on: source).isEmpty {
+            closeScratchpad()
         } else {
             apply()
             focusShowingWindow(on: source)
@@ -779,8 +835,7 @@ final class AppController {
 
     /// With nothing to focus, keyboard input must not keep going to a parked window.
     private func focusShowingWindow(on key: WorkspaceKey) {
-        let workspace = state.workspaces[key]
-        if let id = workspace.flatMap({ $0.tiles[safe: $0.activeTile]?.windows.first ?? $0.tiles.first?.windows.first }) {
+        if let id = state.windowToFocus(on: key) {
             emptyFocus.windowChosen()
             ax.focus(id)
             state.focused = id
@@ -801,12 +856,273 @@ final class AppController {
         }
     }
 
+    // MARK: Scratchpad
+
+    func toggleScratchpad() {
+        guard isOperating else { return }
+        if scratchpad == nil { showScratchpad() } else { closeScratchpad() }
+    }
+
+    /// Opens the scratchpad over the workspace in use and focuses the window last used in it, or `chosen`.
+    private func showScratchpad(focusing chosen: WindowID? = nil) {
+        syncWorkspaces()
+        guard let display = activeKey()?.display else { return }
+        let previous = ax.focusedWindow()
+        guard let id = openScratchpad(on: display, focusing: chosen, returningTo: previous) else {
+            overlays.showNotice(String(localized: "The scratchpad is empty."))
+            return
+        }
+        state.focused = id
+        apply()
+        ax.focus(id)
+        movePointer(toWindow: id, displays: Displays.current())
+        // Looks again once apps had time to take focus, in case none reports a change after that.
+        DispatchQueue.main.asyncAfter(deadline: .now() + ScratchpadSession.arrivalTime) { [weak self] in
+            if self?.scratchpad != nil { self?.scheduleRefresh(pid: nil) }
+        }
+    }
+
+    /// Gathers the windows sent to the scratchpad on every display and marks it open on one; the next pass shows
+    /// them. Windows on a Space that isn't showing can't be brought over, so they wait there. Returns the window
+    /// to focus, or nil when there is nothing to open.
+    @discardableResult
+    private func openScratchpad(
+        on display: String, focusing chosen: WindowID?, returningTo previous: WindowID?
+    ) -> WindowID? {
+        let displays = Displays.current()
+        let target = scratchpadKey(on: display)
+        hydrate(target)
+        for key in Array(state.workspaces.keys)
+        where key.isScratchpad && key != target && isReachable(key, displays: displays) {
+            state.mergeWorkspace(from: key, into: target, context: context(displays: displays))
+        }
+        let last = scratchpadFocus.flatMap { state.key(of: $0) == target ? $0 : nil }
+        guard let id = chosen ?? last ?? state.windowToFocus(on: target) else { return nil }
+        scratchpad = ScratchpadSession(key: target, returnWindow: previous, openedAt: Date())
+        scratchpadFocus = id
+        scratchpadIsOpening = true
+        emptyFocus.windowChosen()
+        lastWorkspaceSwitch = Date()
+        state.show(id)
+        return id
+    }
+
+    /// Hides the scratchpad and gives focus back to the window that had it.
+    private func closeScratchpad() {
+        guard let session = scratchpad else { return }
+        hideScratchpad()
+        returnFocus(from: session)
+    }
+
+    private func returnFocus(from session: ScratchpadSession) {
+        // The window just hidden may still report focus for a moment.
+        lastWorkspaceSwitch = Date()
+        guard let id = session.returnWindow, let record = ax.record(id), !record.isMinimized,
+            Self.existingWindows()?.contains(id) != false, state.key(of: id).map(isInView) ?? true
+        else {
+            apply()
+            let isConnected = Displays.current().contains { $0.uuid == session.key.display }
+            guard let key = isConnected ? visibleKey(session.key.display) : pointerKey() else { return }
+            focusShowingWindow(on: key)
+            return
+        }
+        showWindow(id)
+        movePointer(toWindow: id, displays: Displays.current())
+    }
+
+    /// Marks the scratchpad closed, leaving focus alone. The next pass parks its windows.
+    private func hideScratchpad() {
+        guard let key = scratchpad?.key else { return }
+        if let focused = state.focused, state.key(of: focused) == key { scratchpadFocus = focused }
+        if let screen = context().numberedScreens.first(where: { $0.key.display == key.display })?.area {
+            for id in state.workspaces[key]?.floating.map(\.id) ?? [] where !hiddenWindows.contains(id) {
+                guard let frame = ax.currentFrame(of: id) else { continue }
+                state.setFloatingOffset(ScratchpadLayout.offset(of: frame, in: screen), of: id, on: key)
+            }
+        }
+        scratchpad = nil
+        scratchpadIsOpening = false
+    }
+
+    /// Hides the scratchpad once focus went to a window outside it, or once it has no windows left.
+    /// Returns whether it did.
+    private func hideScratchpadIfLeft(_ focused: WindowID?) -> Bool {
+        guard let key = scratchpad?.key else { return false }
+        if state.allWindows(on: key).isEmpty {
+            let givesFocusBack = ScratchpadSession.givesFocusBack(
+                focused: focused, lastInside: scratchpadFocus,
+                isMinimized: focused.flatMap { ax.record($0) }?.isMinimized ?? false,
+                inThisApp: overview.isOpen || NSApp.keyWindow != nil)
+            if givesFocusBack { closeScratchpad() } else { hideScratchpad() }
+            return true
+        }
+        // Kept as it goes: by the time the scratchpad hides, focus is already elsewhere.
+        if let focused, state.key(of: focused) == key { scratchpadFocus = focused }
+        // The window that takes a closed one's place is chosen after this pass.
+        guard !closedFocus.isPending(at: Date()) else { return false }
+        let landing = focused.map { landing(on: $0, scratchpad: key) } ?? .unclear
+        guard scratchpad?.hasLeft(landing, at: Date()) == true else {
+            if scratchpad?.isLosingFocus == true {
+                DispatchQueue.main.asyncAfter(deadline: .now() + ScratchpadSession.confirmation) { [weak self] in
+                    self?.scheduleRefresh(pid: nil)
+                }
+            }
+            return false
+        }
+        hideScratchpad()
+        return true
+    }
+
+    private func landing(on id: WindowID, scratchpad key: WorkspaceKey) -> ScratchpadSession.Landing {
+        let untracked = ax.record(id).map { record in
+            ScratchpadSession.Untracked(
+                isTileable: record.isTileable,
+                sharesApp: state.allWindows(on: key).contains { ax.record($0)?.pid == record.pid })
+        }
+        return ScratchpadSession.landing(on: state.key(of: id), scratchpad: key, untracked: untracked)
+    }
+
+    /// A press outside the scratchpad hides it at once, without waiting for focus to follow the click. On the
+    /// desktop there is no window to take focus, so it goes back to the one that had it.
+    func pointerPressed(at point: CGPoint) {
+        guard let key = scratchpad?.key else { return }
+        // Resize handles reach a few points outside the window.
+        switch topWindow(at: point, tolerance: 6) {
+        case .interface:
+            return
+        case .window(let id, let pid):
+            switch landing(on: id, scratchpad: key) {
+            case .inside: return
+            // A menu-bar app's window, unless it is a popover of an app in the scratchpad.
+            case .unclear where state.allWindows(on: key).contains { ax.record($0)?.pid == pid }: return
+            case .unclear, .outside: hideScratchpadForPress()
+            }
+        case .desktop:
+            if Displays.display(containing: point, in: Displays.current())?.uuid == key.display {
+                closeScratchpad()
+            } else {
+                hideScratchpadForPress()
+            }
+        }
+    }
+
+    /// The press usually takes focus with it. A ⌘-click or a drag from a window in back doesn't, and typing must
+    /// not go on to a window out of sight.
+    private func hideScratchpadForPress() {
+        guard let session = scratchpad else { return }
+        hideScratchpad()
+        apply()
+        rescueFocus(from: session)
+    }
+
+    private func rescueFocus(from session: ScratchpadSession) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + ScratchpadSession.arrivalTime) { [weak self] in
+            guard let self, isOperating, scratchpad == nil, let id = ax.focusedWindow(),
+                state.key(of: id)?.isScratchpad == true
+            else { return }
+            // Bringing another app forward would disturb a drag.
+            if NSEvent.pressedMouseButtons == 0 { returnFocus(from: session) } else { rescueFocus(from: session) }
+        }
+    }
+
+    /// While the scratchpad is open, resting the pointer on a window behind it doesn't focus that window.
+    func hoverCanFocus(_ id: WindowID) -> Bool {
+        scratchpad == nil || state.key(of: id) == scratchpad?.key
+    }
+
+    /// Sends the focused window to the scratchpad, tiled or floating as it is, and stays in the workspace. In the
+    /// scratchpad, brings the window back to the workspace behind it.
+    func moveFocusedWindowToScratchpad() {
+        guard isOperating, let id = ax.focusedWindow(), let record = ax.record(id), !record.isMinimized else { return }
+        syncWorkspaces()
+        let source = state.key(of: id)
+        // macOS can keep reporting a window that was just parked or left behind on another Space.
+        if let source, !isInView(source) { return }
+        if let source, source.isScratchpad {
+            let target = visibleKey(source.display)
+            hydrate(target)
+            hideScratchpad()
+            state.takeFromScratchpad(id, to: target, context: context())
+            // An excluded app's windows float by that rule alone.
+            if rules.excluded.contains(record.bundleID) { state.userFloats.remove(id) }
+            showWindow(id)
+            return
+        }
+        guard ax.canMove(id), let frame = ax.currentFrame(of: id),
+            let display = source?.display ?? Displays.display(for: frame, in: Displays.current())?.uuid,
+            let screen = context().numberedScreens.first(where: { $0.key.display == display })?.area
+        else {
+            overlays.showNotice(String(localized: "This window can't go to the scratchpad."))
+            return
+        }
+        let target = scratchpadKey(on: display)
+        hydrate(target)
+        state.sendToScratchpad(
+            id, app: record.bundleID, on: target, offset: ScratchpadLayout.offset(of: frame, in: screen),
+            context: context())
+        scratchpadFocus = id
+        lastWorkspaceSwitch = Date()
+        apply()
+        focusShowingWindow(on: visibleKey(display))
+    }
+
+    /// Raises the scratchpad's windows if any window behind it is over them. Returns whether it did.
+    @discardableResult
+    private func keepScratchpadOnTop(context: TilingContext) -> Bool {
+        // Focus on its way out must not be fought over.
+        guard let scratchpad, !scratchpad.isLosingFocus else { return false }
+        let windows = state.windowsInSight(on: scratchpad.key)
+        if scratchpadIsOpening {
+            scratchpadIsOpening = false
+            CleanSpaceOrder.raising(windows, focused: state.focused).forEach(ax.raise)
+            return true
+        }
+        // Dialogs aren't tileable, so those of its own apps stay over it.
+        let behind = ax.tileableWindows.subtracting(state.allWindows(on: scratchpad.key))
+        let frontToBack = OverlayCenter.windowsFrontToBack()
+        guard ScratchpadOrder.isCovered(windows, by: behind, frontToBack: frontToBack) else { return false }
+        ScratchpadOrder.raising(windows, focused: state.focused, frontToBack: frontToBack).forEach(ax.raise)
+        return true
+    }
+
+    private func placeFloating(_ id: WindowID, on key: WorkspaceKey, context: TilingContext) -> Bool {
+        guard let size = ax.currentFrame(of: id)?.size,
+            let origin = floatingOrigin(of: id, size: size, on: key, context: context)
+        else { return false }
+        ax.move(id, to: origin)
+        return true
+    }
+
+    /// Where a window floating in the scratchpad shows, on the display of `key`.
+    func floatingOrigin(of id: WindowID, size: CGSize, on key: WorkspaceKey, context: TilingContext) -> CGPoint? {
+        guard let floating = state.workspaces[key]?.floating.first(where: { $0.id == id }),
+            let screen = context.numberedScreens.first(where: { $0.key.display == key.display })?.area
+        else { return nil }
+        return ScratchpadLayout.origin(of: size, offset: floating.offset, in: screen)
+    }
+
+    private func scratchpadKey(on display: String) -> WorkspaceKey {
+        .scratchpad(on: display, space: spaces.activeSpace(ofDisplay: display))
+    }
+
+    /// On a connected display that shows its Space, so its windows can be moved.
+    private func isReachable(_ key: WorkspaceKey, displays: [DisplayInfo]) -> Bool {
+        displays.contains { $0.uuid == key.display } && key.space == spaces.activeSpace(ofDisplay: key.display)
+    }
+
+    // MARK: Parking
+
     /// Parked windows the plan won't place: floats of a full workspace, windows behind Clean Space, and
     /// windows no longer tiled at all, such as an app just excluded.
     private func bringBackWindowsWithoutAPlace(context: TilingContext, except parked: Set<WindowID>) {
         for screen in context.screens {
             for id in state.allWindows(on: screen.key) where !parked.contains(id) && hiddenWindows.remove(id) != nil {
-                center(id, context: context)
+                if state.isFloatingInScratchpad(id) {
+                    // Still parked if its app didn't answer: its corner must not pass for the place it was left in.
+                    if !placeFloating(id, on: screen.key, context: context) { hiddenWindows.insert(id) }
+                } else {
+                    center(id, context: context)
+                }
             }
         }
         let released = hiddenWindows.filter { state.key(of: $0) == nil }
@@ -846,7 +1162,9 @@ final class AppController {
                 key.space == spaces.activeSpace(ofDisplay: key.display)
             else { continue }
             let others = displays.filter { $0.uuid != display.uuid }.map(\.frame)
-            for id in state.allWindows(on: key) where !hiddenWindows.contains(id) && !workspace.tiles.isEmpty {
+            // The scratchpad can hold floating windows alone.
+            for id in state.allWindows(on: key)
+            where !hiddenWindows.contains(id) && (key.isScratchpad || !workspace.tiles.isEmpty) {
                 guard let frame = ax.currentFrame(of: id) else { continue }
                 ax.move(
                     id,
@@ -931,7 +1249,9 @@ final class AppController {
                 peek: settings.columnsOffScreen == .peek
                     ? ScrollingStrip.peekSides(display: display.frame, others: others) : [])
         }
-        return TilingContext(screens: screens, policy: policy, minimumSize: { learned[$0] ?? .zero })
+        var context = TilingContext(screens: screens, policy: policy, minimumSize: { learned[$0] ?? .zero })
+        if let scratchpad { context.open(scratchpad.key) }
+        return context
     }
 
     /// Puts every window where the plan says. Returns how many actually had to move.
@@ -987,7 +1307,7 @@ final class AppController {
         let newlyShowing = plan.showing.filter { !lastShowing.contains($0) }
         newlyShowing.forEach(ax.raise)
         lastShowing = showing
-        let zoomedWindows = context.screens.compactMap { state.workspaces[$0.key]?.zoomed }
+        let zoomedWindows = context.frontScreens.compactMap { state.workspaces[$0.key]?.zoomed }
         zoomedWindows.forEach(ax.raise)
         let shownFocus = state.focused.flatMap { showing.contains($0) ? $0 : nil }
         let othersRaised =
@@ -995,6 +1315,7 @@ final class AppController {
         if focusRaise.shouldRaise(focused: shownFocus, othersRaised: othersRaised), let shownFocus {
             ax.raise(shownFocus)
         }
+        keepScratchpadOnTop(context: context)
 
         if learnedNewMinimum, depth < 2 {
             state.refreshLimits(context: context)
@@ -1177,6 +1498,14 @@ final class AppController {
             overview.toggle()
             return
         }
+        if action == .scratchpad {
+            toggleScratchpad()
+            return
+        }
+        if action == .moveToScratchpad {
+            moveFocusedWindowToScratchpad()
+            return
+        }
         if let number = action.workspaceNumber {
             switchToWorkspace(number)
             return
@@ -1276,7 +1605,7 @@ final class AppController {
     private func floatCommand(always: Bool) {
         guard let id = ax.focusedWindow(), let record = ax.record(id) else { return }
         // macOS can keep reporting a window that was just parked or left behind on another Space.
-        if let key = state.key(of: id), key != visibleKey(key.display) { return }
+        if let key = state.key(of: id), !isInView(key) { return }
         if always {
             if !rules.excluded.contains(record.bundleID) { rules.excluded.append(record.bundleID) }
             return
@@ -1337,7 +1666,7 @@ final class AppController {
     }
 
     func toggleCleanSpace(on chosen: WorkspaceKey? = nil) {
-        guard let key = chosen ?? activeKey() else { return }
+        guard let key = chosen ?? activeKey(), !key.isScratchpad else { return }
         hydrate(key)
         state.toggleClean(on: key, active: ax.focusedWindow().flatMap { state.key(of: $0) == key ? $0 : nil })
         lastApplied = [:]
@@ -1363,10 +1692,13 @@ final class AppController {
     /// The focused window, unless it is untracked, parked, or on a Space that isn't showing: after switching
     /// to an empty workspace or desktop, macOS can keep reporting the window that was just hidden.
     func shownFocusedWindow() -> WindowID? {
-        guard let id = ax.focusedWindow(), let key = state.key(of: id), key == visibleKey(key.display) else {
-            return nil
-        }
+        guard let id = ax.focusedWindow(), let key = state.key(of: id), isInView(key) else { return nil }
         return id
+    }
+
+    /// Showing, on the Space its display shows.
+    private func isInView(_ key: WorkspaceKey) -> Bool {
+        key == visibleKey(key.display) || key == scratchpad?.key
     }
 
     func activeKey() -> WorkspaceKey? {
@@ -1383,9 +1715,23 @@ final class AppController {
 
     /// The tiled window on top at a point, using window bounds only.
     func tiledWindow(at point: CGPoint, tolerance: CGFloat = 0) -> WindowID? {
+        guard case .window(let id, _) = topWindow(at: point, tolerance: tolerance), let key = state.key(of: id),
+            isShown(key), !state.isFloatingInScratchpad(id)
+        else { return nil }
+        return id
+    }
+
+    private enum PointerTarget {
+        case window(WindowID, pid: pid_t)
+        /// This app's own interface, or a menu, the Dock or another small window above the normal level.
+        case interface
+        case desktop
+    }
+
+    private func topWindow(at point: CGPoint, tolerance: CGFloat) -> PointerTarget {
         guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
             as? [[String: Any]]
-        else { return nil }
+        else { return .interface }
         for entry in list {
             guard let bounds = entry[kCGWindowBounds as String] as? NSDictionary,
                 let rect = CGRect(dictionaryRepresentation: bounds),
@@ -1397,7 +1743,7 @@ final class AppController {
                 // A window of ours that AppKit doesn't know is let through, like the overlays.
                 let ignoresMouse = NSApp.window(withWindowNumber: Int(number))?.ignoresMouseEvents ?? true
                 if PointerPolicy.ownWindowTakesPointer(frame: rect, ignoresMouse: ignoresMouse, pointer: point) {
-                    return nil
+                    return .interface
                 }
                 continue
             }
@@ -1406,15 +1752,14 @@ final class AppController {
                 // Notification Center and others keep invisible full-screen windows up here.
                 if Displays.current().contains(where: { rect.contains($0.frame) }) { continue }
                 // Menus, the Dock and other small windows above the normal level take the point.
-                return nil
+                return .interface
             }
             // Border utilities draw over windows without taking clicks; they have no app to activate.
             let policy = NSRunningApplication(processIdentifier: owner)?.activationPolicy
             if policy == nil || policy == .prohibited { continue }
-            guard let key = state.key(of: number), isShown(key) else { return nil }
-            return number
+            return .window(number, pid: owner)
         }
-        return nil
+        return .desktop
     }
 
     /// The tile under a point on any active screen.
@@ -1550,8 +1895,18 @@ final class AppController {
 
     func showWindow(_ id: WindowID) {
         emptyFocus.windowChosen()
+        let key = state.key(of: id)
+        if let key, key.isScratchpad, !isShown(key) {
+            showScratchpad(focusing: id)
+            return
+        }
+        if key?.isScratchpad != true, scratchpad != nil {
+            hideScratchpad()
+            // The window just hidden may still report focus for a moment.
+            lastWorkspaceSwitch = Date()
+        }
         // Tab View and chips can pick a window from a workspace that isn't showing.
-        if let key = state.key(of: id), !isShown(key) {
+        if let key, !isShown(key) {
             _ = workspaceMap.show(key.virtual, focusedDisplay: key.display, isEmpty: false)
             lastWorkspaceSwitch = Date()
             hydrate(visibleKey(key.display))
@@ -1578,7 +1933,7 @@ final class AppController {
 
     func moveToNextScreen(_ id: WindowID) {
         let screens = orderedScreens()
-        guard screens.count > 1, let key = state.key(of: id),
+        guard screens.count > 1, let key = state.key(of: id).map({ $0.isScratchpad ? visibleKey($0.display) : $0 }),
             let index = screens.firstIndex(where: { $0.key == key })
         else { return }
         moveWindow(id, to: screens[(index + 1) % screens.count].key)
@@ -1607,7 +1962,9 @@ final class AppController {
     /// The layout and window count a workspace shows, using its display's size even while it isn't showing.
     func layoutChoice(for key: WorkspaceKey) -> LayoutChoice? {
         let context = context()
-        guard let area = context.screens.first(where: { $0.key.display == key.display })?.area else { return nil }
+        let screen =
+            context.screens.first { $0.key == key } ?? context.numberedScreens.first { $0.key.display == key.display }
+        guard let area = screen?.area else { return nil }
         return state.layoutChoice(state.workspaces[key] ?? storedWorkspace(key), area: area, policy: context.policy)
     }
 

@@ -13,13 +13,14 @@ struct OverviewWindow: Equatable, Identifiable, Sendable {
     var isMinimized = false
 }
 
-/// A numbered workspace of one display: its tiles in order, then its floating and minimized windows.
+/// A numbered workspace of one display, or its scratchpad: its tiles in order, then its floating and minimized windows.
 struct OverviewWorkspace: Equatable, Identifiable, Sendable {
     var number: Int
     var isShowing: Bool
     var windows: [OverviewWindow]
 
     var id: Int { number }
+    var isScratchpad: Bool { number == WorkspaceKey.scratchpadNumber }
 }
 
 struct OverviewDisplay: Equatable, Identifiable, Sendable {
@@ -87,7 +88,8 @@ enum OverviewLayout {
         let size = CGSize(width: screen.width * scale, height: screen.height * scale)
         let workspaces = display.workspaces
             .filter { $0.isShowing || !$0.windows.isEmpty }
-            .sorted { $0.number < $1.number }
+            // The scratchpad follows the numbered workspaces.
+            .sorted { ($0.isScratchpad ? 1 : 0, $0.number) < ($1.isScratchpad ? 1 : 0, $1.number) }
 
         var top = topInset
         var ribbons: [OverviewRibbon] = []

@@ -6,6 +6,8 @@ struct SavedLayout: Codable, Equatable, Sendable {
         var key: WorkspaceKey
         var tiles: [[WindowID]]
         var overflow: [WindowID]
+        /// Windows floating in the scratchpad. Missing from other workspaces and from older files.
+        var floating: [FloatingWindow]?
         var activeTile: Int
     }
 
@@ -20,11 +22,12 @@ struct SavedLayout: Codable, Equatable, Sendable {
 extension TilingState {
     func savedLayout(map: VirtualWorkspaces) -> SavedLayout {
         var saved = SavedLayout()
-        for (key, workspace) in workspaces where !workspace.tiles.isEmpty || !workspace.overflow.isEmpty {
+        for (key, workspace) in workspaces
+        where !workspace.tiles.isEmpty || !workspace.overflow.isEmpty || !workspace.floating.isEmpty {
             saved.entries.append(
                 SavedLayout.Entry(
                     key: key, tiles: workspace.tiles.map(\.windows), overflow: workspace.overflow,
-                    activeTile: workspace.activeTile))
+                    floating: workspace.floating.isEmpty ? nil : workspace.floating, activeTile: workspace.activeTile))
         }
         // Dictionary order varies, and an unchanged layout must compare equal.
         saved.entries.sort { ($0.key.display, $0.key.space, $0.key.virtual) < ($1.key.display, $1.key.space, $1.key.virtual) }
@@ -45,13 +48,15 @@ extension TilingState {
         for entry in saved.entries {
             let tiles = entry.tiles.map { $0.filter(isSame) }.filter { !$0.isEmpty }.map { Tile(windows: $0) }
             let overflow = entry.overflow.filter(isSame)
-            guard !tiles.isEmpty || !overflow.isEmpty else { continue }
+            let floating = (entry.floating ?? []).filter { isSame($0.id) }
+            guard !tiles.isEmpty || !overflow.isEmpty || !floating.isEmpty else { continue }
             var workspace = workspaces[entry.key] ?? Workspace()
             workspace.tiles = tiles
             workspace.overflow = overflow
+            workspace.floating = floating
             workspace.activeTile = min(max(entry.activeTile, 0), max(tiles.count - 1, 0))
             workspaces[entry.key] = workspace
-            for id in tiles.flatMap(\.windows) + overflow { apps[id] = owners[id] }
+            for id in tiles.flatMap(\.windows) + overflow + floating.map(\.id) { apps[id] = owners[id] }
         }
         for id in saved.floats where isSame(id) {
             userFloats.insert(id)

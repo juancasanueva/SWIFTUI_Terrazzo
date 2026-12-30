@@ -109,7 +109,7 @@ final class TabViewController {
             var minimized: [TabEntry] = []
             var placed: Set<WindowID> = []
 
-            let key = context.screens.first { $0.key.display == display.uuid }?.key
+            let key = context.numberedScreens.first { $0.key.display == display.uuid }?.key
             if let key, let workspace = controller.state.workspaces[key] {
                 let frames = controller.state.slotFrames(on: key, context: context)
                 // Columns scrolled off screen join the parked windows below.
@@ -129,8 +129,10 @@ final class TabViewController {
                 }
             }
             for record in onScreen where !placed.contains(record.id) {
-                // Parked windows of other workspaces go in the row under the desktop, ready to pick.
-                if record.isMinimized || controller.isParked(record.id) {
+                // Parked windows of other workspaces go in the row under the desktop, ready to pick, and so do
+                // the scratchpad's, which would cover the workspace's.
+                if record.isMinimized || controller.isParked(record.id)
+                    || controller.state.key(of: record.id)?.isScratchpad == true {
                     minimized.append(entry(record, frame: .zero))
                 } else if record.isTileable {
                     entries.append(entry(record, frame: record.frame, isFloating: true))

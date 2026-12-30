@@ -46,6 +46,7 @@ final class DragTracker {
     }
 
     private func pressed() {
+        controller.pointerPressed(at: Displays.pointerLocation())
         // Resize handles reach a few points outside the window.
         guard let id = controller.tiledWindow(at: Displays.pointerLocation(), tolerance: 6),
             let frame = controller.ax.currentFrame(of: id)
@@ -122,7 +123,7 @@ final class HoverFocus {
     private func rested() {
         guard NSEvent.pressedMouseButtons == 0,
             let id = controller.tiledWindow(at: Displays.pointerLocation()),
-            id != controller.ax.focusedWindow()
+            id != controller.ax.focusedWindow(), controller.hoverCanFocus(id)
         else { return }
         controller.ax.focus(id)
     }

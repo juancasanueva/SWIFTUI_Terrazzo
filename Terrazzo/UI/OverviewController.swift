@@ -134,11 +134,12 @@ final class OverviewController {
         var placed: Set<WindowID> = []
         var result = displays.map { display -> OverviewDisplay in
             let showing = controller.workspaceMap.number(on: display.uuid)
-            let workspaces = VirtualWorkspaces.numbers.compactMap { number -> OverviewWorkspace? in
+            let numbers = [WorkspaceKey.scratchpadNumber] + VirtualWorkspaces.numbers
+            let workspaces = numbers.compactMap { number -> OverviewWorkspace? in
                 let key = controller.workspaceKey(number, on: display.uuid)
                 let windows = tiledWindows(on: key, base: base, placed: &placed)
                 guard number == showing || !windows.isEmpty else { return nil }
-                return OverviewWorkspace(number: number, isShowing: number == showing, windows: windows)
+                return OverviewWorkspace(number: number, isShowing: controller.isShown(key), windows: windows)
             }
             return OverviewDisplay(id: display.uuid, name: display.name, frame: display.frame, workspaces: workspaces)
         }
@@ -148,7 +149,7 @@ final class OverviewController {
             guard record.isMinimized || isFloating,
                 let display = Displays.display(for: record.frame, in: displays)?.uuid,
                 let index = result.firstIndex(where: { $0.id == display }),
-                let showing = result[index].workspaces.firstIndex(where: { $0.isShowing })
+                let showing = result[index].workspaces.firstIndex(where: { $0.isShowing && !$0.isScratchpad })
             else { continue }
             result[index].workspaces[showing].windows.append(
                 window(record, frame: record.frame, isFloating: isFloating))
@@ -162,9 +163,10 @@ final class OverviewController {
     {
         guard let workspace = controller.state.workspaces[key] else { return [] }
         var context = base
-        context.screens = base.screens.map { screen in
+        context.screens = base.numberedScreens.map { screen in
             var screen = screen
             if screen.key.display == key.display { screen.key = key }
+            if screen.key.isScratchpad { screen.area = ScratchpadLayout.area(in: screen.area) }
             return screen
         }
         let frames = controller.state.slotFrames(on: key, context: context)
@@ -187,6 +189,16 @@ final class OverviewController {
                     x: area.midX - record.frame.width / 2, y: area.midY - record.frame.height / 2,
                     width: record.frame.width, height: record.frame.height)
                 : record.frame
+            windows.append(window(record, frame: frame, isFloating: true))
+            placed.insert(id)
+        }
+        for id in workspace.floating.map(\.id) where !placed.contains(id) {
+            guard let record = controller.ax.record(id) else { continue }
+            var frame = record.frame
+            if controller.isParked(id),
+                let origin = controller.floatingOrigin(of: id, size: frame.size, on: key, context: base) {
+                frame.origin = origin
+            }
             windows.append(window(record, frame: frame, isFloating: true))
             placed.insert(id)
         }
@@ -354,7 +366,7 @@ private struct OverviewPanelView: View {
 
     private func ribbon(_ ribbon: OverviewRibbon) -> some View {
         Group {
-            Text("Workspace \(ribbon.number)")
+            Text(ribbon.number == WorkspaceKey.scratchpadNumber ? "Scratchpad" : "Workspace \(ribbon.number)")
                 .font(.headline)
                 .foregroundStyle(ribbon.isShowing ? .primary : .secondary)
                 .frame(width: ribbon.label.width, height: ribbon.label.height, alignment: .leading)
