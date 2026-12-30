@@ -50,6 +50,8 @@ Every shortcut can be changed or turned off in Settings → Keyboard, or in `sho
 | ⌃⌥0 | Reset sizes on this screen |
 | ⌃ 1–9 | Switch to that workspace |
 | ⌃⇧ 1–9 | Move the active window to that workspace, and follow it there |
+| ⌃⌥S | Show or hide the scratchpad |
+| ⌃⇧S | Move the active window to the scratchpad, or back to the workspace |
 | ⌃N ⌃⇧N | Next / previous window in this stack |
 | ⌃⇥ ⌃⇧⇥ | Tab View: every window, by screen. Hold ⌃, then release to switch |
 | ⌃⌥O | Overview: every workspace of every screen, with its windows in place. Type to filter, arrows or ⇥ to pick, ↩ or click to go there, ⌘W to close the picked window, ⎋ to leave |
@@ -66,7 +68,7 @@ Every shortcut can be changed or turned off in Settings → Keyboard, or in `sho
 | ⌃⌥W | Scrolling layout: change the column width: 1/3, 1/2, 2/3 |
 | ⌃⌥M | Scrolling layout: make the column full width, or put it back |
 | ⌃⌥J | Dwindle layout: turn the split holding the active window side by side, or one above the other |
-| ⌃⌥S | Dwindle layout: swap the two sides of the split holding the active window |
+| ⌃⌥X | Dwindle layout: swap the two sides of the split holding the active window |
 
 The Scrolling and Dwindle layouts' keys are taken only while a workspace on screen uses that layout; the rest of the time they reach your apps.
 
@@ -105,6 +107,17 @@ Shortcuts follow a key's physical position, and they apply in every app while Te
 ### Workspaces
 
 There are nine numbered workspaces, separate from macOS Spaces. Each monitor shows one, and the others keep their windows parked in a screen corner, where macOS leaves a small sliver visible. Parked windows come back when Terrazzo quits or is paused. A new window from the app you're using, like one opened with ⌘N, or from an app you just launched, from the Dock, Spotlight or a launcher, joins the workspace you're on, even when the app opens it on another monitor. Windows an app opens in the background stay where the app puts them. Floating windows and excluded apps stay visible on every workspace. Windows keep their workspace number when a monitor is unplugged: those on a workspace the remaining monitors aren't showing stay parked until you go to that number.
+
+### Scratchpad
+
+The scratchpad keeps a few windows, like a terminal or your notes, one key away from any workspace. ⌃⇧S sends the active window to it and leaves you where you are. ⌃⌥S shows it over the workspace on the screen you're using, with the rest dimmed, and hides it again, giving focus back to the window you were in.
+
+- Tiled windows are tiled in it, with its own layout and window count: the layout, resize and focus keys work inside it. Floating windows, excluded apps and windows that can't be resized float in it, at their own size and where you leave them.
+- Clicking or focusing a window outside it hides it, because macOS doesn't let an app keep other apps' windows on top. Dialogs of its own apps don't hide it.
+- ⌃⇧S on one of its windows takes that window back to the workspace. Dragging a tiled one out does too.
+- A window you open while in it joins it.
+- Picking one of its windows with ⌘⇥, Tab View or the Overview shows it.
+- There is one for all your screens. If you use several macOS Spaces, each keeps the windows sent to it from there.
 
 ## Configuration
 
