@@ -139,6 +139,17 @@ final class AXWindowSystem {
         return axElementGetWindow(window, &id) == .success ? id : nil
     }
 
+    /// A window that stays where it is put: not a sheet, and not full-screen, which has a Space of its own.
+    func canMove(_ id: WindowID) -> Bool {
+        guard let window = record(id)?.element,
+            (Self.attribute(window, kAXRoleAttribute) as String?) == kAXWindowRole,
+            (Self.attribute(window, "AXFullScreen") as Bool?) != true
+        else { return false }
+        var settable = DarwinBoolean(false)
+        return AXUIElementIsAttributeSettable(window, kAXPositionAttribute as CFString, &settable) == .success
+            && settable.boolValue
+    }
+
     func title(of id: WindowID) -> String {
         guard let record = record(id) else { return "" }
         return (Self.attribute(record.element, kAXTitleAttribute) as String?) ?? ""
@@ -152,6 +163,11 @@ final class AXWindowSystem {
             if let match = records.first(where: { $0.id == id }) { return match }
         }
         return nil
+    }
+
+    /// Ordinary windows as of the last scan, tiled or not. Leaves out dialogs and windows of hidden apps.
+    var tileableWindows: Set<WindowID> {
+        Set(cache.values.joined().filter(\.isTileable).map(\.id))
     }
 
     func currentFrame(of id: WindowID) -> CGRect? {

@@ -478,6 +478,8 @@ extension ShortcutAction {
         case .fullWidthColumn: "Scrolling: make the column full width, or restore it"
         case .toggleSplit: "Dwindle: turn the split side by side or one above the other"
         case .swapSplit: "Dwindle: swap the two sides of the split"
+        case .scratchpad: "Show or hide the scratchpad"
+        case .moveToScratchpad: "Move the active window to the scratchpad, or back"
         default: ""
         }
     }

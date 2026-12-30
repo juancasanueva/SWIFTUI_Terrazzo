@@ -106,7 +106,7 @@ final class OverlayCenter {
     private func updateEdgeMarkers(_ model: OverlayModel, controller: AppController) {
         var seen: Set<String> = []
         let color = NSColor(hex: model.settings.highlight.color) ?? .systemOrange
-        for screen in model.context.screens {
+        for screen in model.context.frontScreens {
             guard let waiting = model.state.edgeMarkers(on: screen.key, context: model.context) else { continue }
             for (side, count) in [(Direction.left, waiting.left), (.right, waiting.right)] where count > 0 {
                 let id = "\(screen.key.display)-\(side == .left ? "left" : "right")"
@@ -217,9 +217,19 @@ final class OverlayCenter {
 
     private func updateCurtains(_ model: OverlayModel) {
         var wanted: Set<String> = []
-        for screen in model.context.screens {
+        let scratchpad = model.context.screens.first(where: \.key.isScratchpad)?.key
+        for screen in model.context.numberedScreens {
             guard let display = Displays.current().first(where: { $0.uuid == screen.key.display }) else { continue }
             let clean = model.state.workspaces[screen.key]?.cleanSet
+            if scratchpad?.display == display.uuid {
+                // Clean Space stays as it is behind the scratchpad; raising its windows would cover it.
+                if clean != nil { wanted.insert(display.uuid) }
+                if clean != nil || !model.noPeekOn, let scratchpad {
+                    showScratchpadCurtain(model, scratchpad: scratchpad, frame: display.frame)
+                    wanted.insert(Self.scratchpadCurtain)
+                    continue
+                }
+            }
             let mode: CurtainPanel.Mode?
             if clean != nil {
                 mode = .clean(model.settings.cleanBackground.color)
@@ -251,11 +261,25 @@ final class OverlayCenter {
         }
     }
 
+    private static let scratchpadCurtain = "scratchpad"
+    /// Enough to tell the scratchpad from the workspace behind it, which stays readable.
+    private static let scratchpadDim = 0.3
+
+    /// Dims the workspace behind the open scratchpad, just below the lowest of its windows.
+    private func showScratchpadCurtain(_ model: OverlayModel, scratchpad: WorkspaceKey, frame: CGRect) {
+        let curtain = curtains[Self.scratchpadCurtain] ?? CurtainPanel()
+        curtains[Self.scratchpadCurtain] = curtain
+        curtain.configure(mode: .dim(amount: Self.scratchpadDim, blur: false), frame: frame)
+        let windows = model.state.windowsInSight(on: scratchpad)
+        guard let lowest = Self.windowsFrontToBack().last(where: { windows.contains($0.id) }) else { return }
+        curtain.order(.below, relativeTo: Int(lowest.id))
+    }
+
     // MARK: Grips
 
     private func updateGrips(_ model: OverlayModel, controller: AppController) {
         var seen: Set<WindowID> = []
-        for screen in model.context.screens {
+        for screen in model.context.frontScreens {
             guard let workspace = model.state.workspaces[screen.key], workspace.cleanSet == nil,
                 workspace.zoomed == nil
             else { continue }
@@ -287,7 +311,7 @@ final class OverlayCenter {
     private func updateDividers(_ model: OverlayModel, controller: AppController) {
         var seen: Set<DividerID> = []
         let frontToBack = Self.windowsFrontToBack()
-        for screen in model.context.screens {
+        for screen in model.context.frontScreens {
             let tiles = Set(model.state.workspaces[screen.key]?.tiles.flatMap(\.windows) ?? [])
             for divider in model.state.dividers(on: screen.key, context: model.context) {
                 let id = divider.id(on: screen.key)
@@ -308,7 +332,7 @@ final class OverlayCenter {
 
     /// Ordinary windows that can take a click, frontmost first. This app's own overlays don't count, and neither
     /// do border utilities, which draw over windows without taking clicks and have no app to activate.
-    private static func windowsFrontToBack() -> [StackedWindow] {
+    static func windowsFrontToBack() -> [StackedWindow] {
         let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
         let overlays = Set(NSApp.windows.filter { $0 is NSPanel }.map(\.windowNumber))
         return (list as? [[String: Any]] ?? []).compactMap { entry in
