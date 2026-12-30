@@ -563,6 +563,13 @@ final class AppController {
         let showing = Set(context.screens.map(\.key))
         let emptyWorkspace = emptyFocus.display.map(visibleKey)
         let frontmostApp = focusedOtherApp()
+        if let key = scratchpad?.key {
+            state.followFloatingTabs(
+                on: key,
+                among: records.filter { !$0.isMinimized }.map {
+                    ObservedWindow(id: $0.id, app: $0.bundleID, key: key, frame: $0.frame)
+                })
+        }
         var windows: [ObservedWindow] = []
         for record in records
         where !record.isMinimized
@@ -602,7 +609,11 @@ final class AppController {
         }
         emptyFocus.focusObserved(
             window: focused, isShown: focused.flatMap { state.key(of: $0) }.map(isShown) ?? false)
-        if hideScratchpadIfLeft(focused) { context = self.context(displays: displays) }
+        var landed = focused
+        if hideScratchpadIfLeft(focused) {
+            context = self.context(displays: displays)
+            landed = state.focused
+        }
         apply(context: context)
         movePointerIfFocusMoved(focused, displays: displays)
         restoreCoveredStacks(context: context)
@@ -610,7 +621,7 @@ final class AppController {
             pendingShownFocus = nil
             focusShowingWindow(on: frontKey(display))
         } else {
-            refocusAfterClose(focused, showing: showing)
+            refocusAfterClose(landed, showing: showing)
         }
     }
 
@@ -884,6 +895,10 @@ final class AppController {
     private func closeScratchpad() {
         guard let session = scratchpad else { return }
         hideScratchpad()
+        returnFocus(from: session)
+    }
+
+    private func returnFocus(from session: ScratchpadSession) {
         // The window just hidden may still report focus for a moment.
         lastWorkspaceSwitch = Date()
         guard let id = session.returnWindow, let record = ax.record(id), !record.isMinimized,
@@ -916,9 +931,11 @@ final class AppController {
     private func hideScratchpadIfLeft(_ focused: WindowID?) -> Bool {
         guard let key = scratchpad?.key else { return false }
         if state.allWindows(on: key).isEmpty {
-            hideScratchpad()
+            closeScratchpad()
             return true
         }
+        // Kept as it goes: by the time the scratchpad hides, focus is already elsewhere.
+        if let focused, state.key(of: focused) == key { scratchpadFocus = focused }
         // The window that takes a closed one's place is chosen after this pass.
         guard !closedFocus.isPending(at: Date()) else { return false }
         let landing = focused.map { landing(on: $0, scratchpad: key) } ?? .unclear
@@ -951,17 +968,37 @@ final class AppController {
         switch topWindow(at: point, tolerance: 6) {
         case .interface:
             return
-        case .window(let id, _):
-            guard landing(on: id, scratchpad: key) == .outside else { return }
-            hideScratchpad()
-            apply()
+        case .window(let id, let pid):
+            switch landing(on: id, scratchpad: key) {
+            case .inside: return
+            // A menu-bar app's window, unless it is a popover of an app in the scratchpad.
+            case .unclear where state.allWindows(on: key).contains { ax.record($0)?.pid == pid }: return
+            case .unclear, .outside: hideScratchpadForPress()
+            }
         case .desktop:
             if Displays.display(containing: point, in: Displays.current())?.uuid == key.display {
                 closeScratchpad()
             } else {
-                hideScratchpad()
-                apply()
+                hideScratchpadForPress()
             }
+        }
+    }
+
+    /// The press usually takes focus with it. A ⌘-click or a drag from a window in back doesn't, and typing must
+    /// not go on to a window out of sight.
+    private func hideScratchpadForPress() {
+        guard let session = scratchpad else { return }
+        hideScratchpad()
+        apply()
+        rescueFocus(from: session)
+    }
+
+    private func rescueFocus(from session: ScratchpadSession) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            guard let self, isOperating, scratchpad == nil, let id = ax.focusedWindow(), state.key(of: id) == session.key
+            else { return }
+            // Bringing another app forward would disturb a drag.
+            if NSEvent.pressedMouseButtons == 0 { returnFocus(from: session) } else { rescueFocus(from: session) }
         }
     }
 

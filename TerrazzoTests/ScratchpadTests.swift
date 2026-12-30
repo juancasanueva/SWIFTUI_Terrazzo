@@ -104,6 +104,55 @@ struct ScratchpadTests {
         #expect(state.isFloatingInScratchpad(9))
     }
 
+    /// Contexts for a screen that holds one window and floats the rest: scratchpad hidden, then open.
+    private func fullAtOne() -> (hidden: TilingContext, open: TilingContext) {
+        var hidden = context()
+        hidden.policy.whenFull = .floatInMiddle
+        hidden.policy.count = 1
+        var open = context(open: true)
+        open.policy = hidden.policy
+        return (hidden, open)
+    }
+
+    @Test func aWindowWaitingInAFullScratchpadIsTakenBack() {
+        let (hidden, open) = fullAtOne()
+        var state = TilingState()
+        for id: WindowID in [2, 3] {
+            state.reconcile(snapshot([id]), context: hidden)
+            state.sendToScratchpad(id, app: "app\(id)", on: pad, offset: nil, context: hidden)
+        }
+        state.reconcile(snapshot([2, 3]), context: open)
+        #expect(state.workspaces[pad]?.overflow == [3])
+        state.takeFromScratchpad(3, to: one, context: hidden)
+        #expect(tiles(state, one) == [[3]])
+        #expect(state.allWindows(on: pad) == [2])
+        #expect(state.apps[3] == "app3")
+    }
+
+    @Test func aScratchpadLeftWithOnlyAWaitingWindowStillOpens() {
+        let (hidden, open) = fullAtOne()
+        var state = TilingState()
+        for id: WindowID in [2, 3] {
+            state.reconcile(snapshot([id]), context: hidden)
+            state.sendToScratchpad(id, app: "app\(id)", on: pad, offset: nil, context: hidden)
+        }
+        state.reconcile(snapshot([2, 3]), context: open)
+        // Its tiled window closes while it is hidden.
+        state.reconcile(snapshot([], existing: [3]), context: hidden)
+        #expect(state.windowToFocus(on: pad) == 3)
+    }
+
+    @Test func movingOutToAFullScreenBringsNothingIn() {
+        var open = context(open: true, twoScreens: true)
+        open.policy.count = 1
+        var state = arranged()
+        state.reconcile(
+            Snapshot(windows: observed([1, 2, 3, 9]) + observed([5], on: right), minimized: []), context: open)
+        state.moveToScreen(2, target: right, context: open)
+        #expect(tiles(state, right) == [[2, 5]])
+        #expect(state.allWindows(on: pad) == [9])
+    }
+
     // MARK: Reconciling
 
     @Test func hiddenScratchpadWindowsAreForgottenOnlyWhenClosed() {
@@ -132,6 +181,25 @@ struct ScratchpadTests {
         #expect(state.key(of: 9) == nil)
     }
 
+    @Test func aFloatingWindowIsFollowedToItsNextTab() {
+        func tab(_ id: WindowID, app: String = "t", x: CGFloat = 600) -> ObservedWindow {
+            ObservedWindow(id: id, app: app, key: pad, frame: CGRect(x: x, y: 300, width: 800, height: 400))
+        }
+        var state = TilingState()
+        state.sendToScratchpad(9, app: "t", on: pad, offset: CGPoint(x: 5, y: 5), context: context())
+        state.followFloatingTabs(on: pad, among: [tab(9)])
+        // Another app's window in the same place, or the same app's elsewhere, is no tab of it.
+        state.followFloatingTabs(on: pad, among: [tab(10, app: "other"), tab(11, x: 0)])
+        #expect(state.allWindows(on: pad) == [9])
+        state.followFloatingTabs(on: pad, among: [tab(12)])
+        #expect(state.workspaces[pad]?.floating == [FloatingWindow(id: 12, offset: CGPoint(x: 5, y: 5))])
+        #expect(state.apps[12] == "t")
+        // And back, once the window has moved.
+        state.followFloatingTabs(on: pad, among: [tab(12, x: 100)])
+        state.followFloatingTabs(on: pad, among: [tab(9, x: 100)])
+        #expect(state.allWindows(on: pad) == [9])
+    }
+
     @Test func aFloatingWindowStaysFloatingWhenItsDisplayGoesAway() {
         var state = arranged()
         var remaining = context()
@@ -143,6 +211,18 @@ struct ScratchpadTests {
         #expect(tiles(state, moved) == [[2]])
         #expect(state.isFloatingInScratchpad(9))
         #expect(state.key(of: 9) == moved)
+    }
+
+    @Test func aDialogInTheScratchpadLeavesFocusModeBehindItAlone() {
+        var state = arranged()
+        state.toggleZoom(1, context: context())
+        var dialog = snapshot([1, 2, 3, 9], focused: 77)
+        dialog.focusedApp = "app2"
+        state.reconcile(dialog, context: context(open: true))
+        #expect(state.workspaces[one]?.zoomed == 1)
+        // With the scratchpad hidden, it ends Focus mode as before.
+        state.reconcile(dialog, context: context())
+        #expect(state.workspaces[one]?.zoomed == nil)
     }
 
     // MARK: Showing
@@ -326,6 +406,17 @@ struct ScratchpadTests {
         let swap = map.combo(for: .swapSplit)!
         #expect(swap == KeyCombo(key: .x, modifiers: prefix.modifiers))
         #expect(map.conflicts(for: swap, action: .swapSplit, system: []).isEmpty)
+    }
+
+    @Test func keysTheUserChoseWinOverTheNewDefaults() {
+        var map = ShortcutMap()
+        map.bindings["retile"] = KeyCombo(key: .s, modifiers: [.control, .option]).string
+        #expect(map.active[.retile] == KeyCombo(key: .s, modifiers: [.control, .option]))
+        #expect(map.active[.scratchpad] == nil)
+        #expect(map.active[.moveToScratchpad] != nil)
+        // Choosing keys for the scratchpad too is the user's own clash to settle.
+        map.bindings["scratchpad"] = map.bindings["retile"]
+        #expect(map.active[.scratchpad] != nil)
     }
 
     // MARK: Overview

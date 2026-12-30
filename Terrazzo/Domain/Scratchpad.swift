@@ -86,7 +86,8 @@ extension TilingState {
     func windowToFocus(on key: WorkspaceKey) -> WindowID? {
         guard let workspace = workspaces[key] else { return nil }
         return workspace.tiles[safe: workspace.activeTile]?.windows.first ?? workspace.tiles.first?.windows.first
-            ?? workspace.floating.last?.id
+            // Hidden, the scratchpad isn't laid out again when a tile frees room for a window waiting in it.
+            ?? workspace.floating.last?.id ?? (key.isScratchpad ? workspace.overflow.first : nil)
     }
 }
 

@@ -115,7 +115,7 @@ The scratchpad keeps a few windows, like a terminal or your notes, one key away 
 - Tiled windows are tiled in it, with its own layout and window count: the layout, resize and focus keys work inside it. Floating windows, excluded apps and windows that can't be resized float in it, at their own size and where you leave them.
 - Clicking or focusing a window outside it hides it, because macOS doesn't let an app keep other apps' windows on top. Dialogs of its own apps don't hide it.
 - ⌃⇧S on one of its windows takes that window back to the workspace. Dragging a tiled one out does too.
-- A window you open while in it joins it.
+- A window you open while in it joins it. Minimizing one of its windows, or hiding its app, while it shows takes the window out.
 - Picking one of its windows with ⌘⇥, Tab View or the Overview shows it.
 - There is one for all your screens. If you use several macOS Spaces, each keeps the windows sent to it from there.
 

@@ -257,7 +257,7 @@ struct TilingState: Equatable {
         for key in activeKeys { applyLimit(on: key, context: context) }
 
         if let id = snapshot.focused {
-            noteFocus(id, app: snapshot.focusedApp, activeKeys: activeKeys, context: context)
+            noteFocus(id, app: snapshot.focusedApp, context: context)
         }
         focused = snapshot.focused
         return notices
@@ -285,12 +285,27 @@ struct TilingState: Equatable {
             && abs(last.width - window.frame.width) < 2 && abs(last.height - window.frame.height) < 2
     }
 
+    /// Follows windows floating in the open scratchpad from one native tab to the next: each tab is a window of
+    /// its own, and only the selected one is listed. `listed` is every window in sight, tileable or not.
+    mutating func followFloatingTabs(on scratchpad: WorkspaceKey, among listed: [ObservedWindow]) {
+        for id in workspaces[scratchpad]?.floating.map(\.id) ?? [] where !listed.contains(where: { $0.id == id }) {
+            guard let tab = listed.first(where: { !isTracked($0.id) && isTabReplacement($0, of: id) }) else { continue }
+            replace(id, with: tab)
+            userFloats.remove(tab.id)
+        }
+        // No pass places these windows, so where they were is known only from what was seen.
+        for window in listed where isFloatingInScratchpad(window.id) { lastFrames[window.id] = window.frame }
+    }
+
     private mutating func replace(_ old: WindowID, with window: ObservedWindow) {
         guard let key = key(of: old), var workspace = workspaces[key] else { return }
         for index in workspace.tiles.indices {
             workspace.tiles[index].windows = workspace.tiles[index].windows.map { $0 == old ? window.id : $0 }
         }
         workspace.overflow = workspace.overflow.map { $0 == old ? window.id : $0 }
+        for index in workspace.floating.indices where workspace.floating[index].id == old {
+            workspace.floating[index].id = window.id
+        }
         workspace.cleanSet = workspace.cleanSet?.map { $0 == old ? window.id : $0 }
         if workspace.zoomed == old { workspace.zoomed = window.id }
         workspaces[key] = workspace
@@ -372,15 +387,14 @@ struct TilingState: Equatable {
         }
     }
 
-    private mutating func noteFocus(
-        _ id: WindowID, app: String?, activeKeys: Set<WorkspaceKey>, context: TilingContext
-    ) {
+    private mutating func noteFocus(_ id: WindowID, app: String?, context: TilingContext) {
         guard let key = key(of: id), var workspace = workspaces[key] else {
             // A floating or excluded window was clicked. A dialog of the zoomed app is not "another window",
             // and neither is this app's own interface, which arrives with no app name.
             guard let app else { return }
             let isFloat = userFloats.contains(id)
-            for active in activeKeys {
+            // One over the open scratchpad says nothing about the workspace behind it.
+            for active in context.frontScreens.map(\.key) {
                 if let zoomed = workspaces[active]?.zoomed, isFloat || apps[zoomed] != app {
                     workspaces[active]?.zoomed = nil
                 }
@@ -717,7 +731,8 @@ struct TilingState: Equatable {
             guard let nearest = frames.indices.min(by: {
                 Self.distance(frames[$0], center) < Self.distance(frames[$1], center)
             }) else { return [] }
-            if context.policy.movingIntoFull == .stackOnTop {
+            // A swap would put a window in the scratchpad that nobody sent there.
+            if context.policy.movingIntoFull == .stackOnTop || key.isScratchpad {
                 moveToTile(id, tile: nearest, on: target, context: context)
             } else if let other = workspaces[target]?.tiles[nearest].windows.first {
                 swap(id, with: other, context: context)
@@ -792,12 +807,17 @@ struct TilingState: Equatable {
 
     /// Moves a window from the scratchpad to a workspace, tiled or floating as it was.
     mutating func takeFromScratchpad(_ id: WindowID, to target: WorkspaceKey, context: TilingContext) {
-        guard isFloatingInScratchpad(id) else {
-            _ = send(id, to: target, context: context)
+        guard let source = key(of: id), source.isScratchpad else { return }
+        let isFloating = isFloatingInScratchpad(id)
+        remove(id, minimized: false, keepingApp: true, context: context)
+        if isFloating {
+            userFloats.insert(id)
             return
         }
-        remove(id, minimized: false, keepingApp: true, context: context)
-        userFloats.insert(id)
+        // Tiled there, or waiting for room to be.
+        workspaces[target, default: Workspace()].tiles.append(Tile(windows: [id]))
+        if workspaces[target]?.cleanSet != nil { workspaces[target]?.cleanSet?.append(id) }
+        normalize(target, pull: false, context: context)
     }
 
     /// Shows the window on top of the tile, leaving the displaced window behind it.
