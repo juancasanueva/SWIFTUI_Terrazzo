@@ -25,6 +25,7 @@ final class AXWindowSystem {
     private var cache: [pid_t: [WindowRecord]] = [:]
     /// Windows of hidden apps: not on screen to tile, but still reachable to move.
     private var hiddenAppRecords: [pid_t: [WindowRecord]] = [:]
+    private var silentApps = SilentApps()
     /// Called on the main thread with the app whose windows changed.
     var onChange: ((pid_t) -> Void)?
 
@@ -52,10 +53,14 @@ final class AXWindowSystem {
         cache = cache.filter { alive.contains($0.key) }
         hiddenAppRecords = hiddenAppRecords.filter { alive.contains($0.key) }
         for (stale, _) in observers where !alive.contains(stale) { observers[stale] = nil }
+        silentApps.keep(alive)
 
         for app in apps where pid == nil || app.processIdentifier == pid || cache[app.processIdentifier] == nil {
-            observe(app)
             let pid = app.processIdentifier
+            if silentApps.isWaiting(pid, at: Date()) { continue }
+            observe(app)
+            // It just let a request time out; the next ones would too.
+            if silentApps.isWaiting(pid, at: Date()) { continue }
             if app.isHidden {
                 if let known = cache[pid], !known.isEmpty { hiddenAppRecords[pid] = known }
                 cache[pid] = []
@@ -73,6 +78,7 @@ final class AXWindowSystem {
         }
         observers = [:]
         observedWindows = []
+        silentApps = SilentApps()
         cache = [:]
         hiddenAppRecords = [:]
     }
@@ -300,11 +306,21 @@ final class AXWindowSystem {
         var observer: AXObserver?
         guard AXObserverCreate(pid, axNotificationCallback, &observer) == .success, let observer else { return }
         let element = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(element, Self.messagingTimeout)
         let context = Unmanaged.passUnretained(self).toOpaque()
         var failures = 0
         for name in Self.appNotifications {
-            if AXObserverAddNotification(observer, element, name as CFString, context) != .success { failures += 1 }
+            let asked = Date()
+            let status = AXObserverAddNotification(observer, element, name as CFString, context)
+            // An app still launching gives the same error, but at once.
+            if status == .cannotComplete, Date().timeIntervalSince(asked) > Double(Self.messagingTimeout) / 2 {
+                let wait = silentApps.wentSilent(pid, at: Date())
+                DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in self?.onChange?(pid) }
+                return
+            }
+            if status != .success { failures += 1 }
         }
+        silentApps.answered(pid)
         // An app still launching refuses everything. Leaving it unstored means the next scan tries again.
         guard failures < Self.appNotifications.count else { return }
         CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .defaultMode)
