@@ -110,6 +110,7 @@ enum ShortcutAction: String, CaseIterable, Codable, Sendable {
     case float, alwaysFloat, focus, noPeek, cleanSpace, retile, cycleLayout
     case consumeOrExpelLeft, consumeOrExpelRight, moveColumnLeft, moveColumnRight, cycleColumnWidth, fullWidthColumn
     case toggleSplit, swapSplit
+    case scratchpad, moveToScratchpad
     case tile1, tile2, tile3, tile4, tile5
     case workspace1, workspace2, workspace3, workspace4, workspace5, workspace6, workspace7, workspace8, workspace9
     case moveToWorkspace1, moveToWorkspace2, moveToWorkspace3, moveToWorkspace4, moveToWorkspace5
@@ -151,7 +152,9 @@ enum ShortcutAction: String, CaseIterable, Codable, Sendable {
         case .cycleColumnWidth: (.w, [])
         case .fullWidthColumn: (.m, [])
         case .toggleSplit: (.j, [])
-        case .swapSplit: (.s, [])
+        case .swapSplit: (.x, [])
+        case .scratchpad: (.s, [])
+        case .moveToScratchpad: (.s, [])
         case .tile1: (.n1, .command)
         case .tile2: (.n2, .command)
         case .tile3: (.n3, .command)
@@ -285,6 +288,13 @@ struct ShortcutMap: Codable, Equatable, Sendable {
         }
         if action == .overview {
             return KeyCombo(key: .o, modifiers: [.control, .option])
+        }
+        if action == .scratchpad {
+            return KeyCombo(key: .s, modifiers: [.control, .option])
+        }
+        // Moving a window goes with ⌃⇧, as for the numbered workspaces.
+        if action == .moveToScratchpad {
+            return KeyCombo(key: .s, modifiers: [.control, .shift])
         }
         if action == .float {
             return KeyCombo(key: .t, modifiers: [.control, .option])

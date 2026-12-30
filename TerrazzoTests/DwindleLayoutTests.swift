@@ -354,10 +354,10 @@ struct DwindleLayoutTests {
 
     // MARK: Hotkeys
 
-    @Test func splitKeysDefaultToJAndS() {
+    @Test func splitKeysDefaultToJAndX() {
         let map = ShortcutMap()
         #expect(map.combo(for: .toggleSplit) == KeyCombo(key: .j, modifiers: [.control, .option]))
-        #expect(map.combo(for: .swapSplit) == KeyCombo(key: .s, modifiers: [.control, .option]))
+        #expect(map.combo(for: .swapSplit) == KeyCombo(key: .x, modifiers: [.control, .option]))
     }
 
     @Test(arguments: [false, true])

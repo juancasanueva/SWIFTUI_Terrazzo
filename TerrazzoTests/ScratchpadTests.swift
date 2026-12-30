@@ -1,0 +1,347 @@
+import CoreGraphics
+import Foundation
+import Testing
+@testable import Terrazzo
+
+@MainActor
+struct ScratchpadTests {
+    private let one = WorkspaceKey(display: "L", space: 1)
+    private let right = WorkspaceKey(display: "R", space: 1)
+    private let pad = WorkspaceKey.scratchpad(on: "L", space: 1)
+    private let area = CGRect(x: 0, y: 0, width: 2000, height: 1000)
+
+    private func context(open: Bool = false, twoScreens: Bool = false) -> TilingContext {
+        var screens = [ScreenGeometry(key: one, area: area)]
+        if twoScreens { screens.append(ScreenGeometry(key: right, area: area.offsetBy(dx: 2000, dy: 0))) }
+        var context = TilingContext(screens: screens, policy: TilingPolicy(gap: 0), minimumSize: { _ in .zero })
+        if open { context.open(pad) }
+        return context
+    }
+
+    private func observed(_ ids: [WindowID], on key: WorkspaceKey? = nil) -> [ObservedWindow] {
+        ids.map { ObservedWindow(id: $0, app: "app\($0)", key: key ?? one, frame: .zero) }
+    }
+
+    private func snapshot(
+        _ ids: [WindowID], minimized: [WindowID] = [], focused: WindowID? = nil, existing: Set<WindowID>? = nil
+    ) -> Snapshot {
+        Snapshot(windows: observed(ids), minimized: minimized, focused: focused, existing: existing)
+    }
+
+    /// Windows 1 to 3 tiled on the workspace, with 2 sent to the scratchpad and 9 floating there.
+    private func arranged() -> TilingState {
+        var state = TilingState()
+        state.reconcile(snapshot([1, 2, 3]), context: context())
+        state.sendToScratchpad(2, app: "app2", on: pad, offset: nil, context: context())
+        state.sendToScratchpad(9, app: "app9", on: pad, offset: CGPoint(x: 100, y: -50), context: context())
+        return state
+    }
+
+    private func tiles(_ state: TilingState, _ key: WorkspaceKey) -> [[WindowID]] {
+        state.workspaces[key]?.tiles.map(\.windows) ?? []
+    }
+
+    // MARK: Sending and taking back
+
+    @Test func aTiledWindowIsTiledInTheScratchpad() {
+        let state = arranged()
+        #expect(tiles(state, one) == [[1], [3]])
+        #expect(tiles(state, pad) == [[2]])
+        #expect(state.apps[2] == "app2")
+    }
+
+    @Test func aFloatingWindowStaysFloatingInTheScratchpad() {
+        var state = TilingState()
+        state.reconcile(snapshot([1, 2]), context: context())
+        state.toggleFloat(2, context: context())
+        state.sendToScratchpad(2, app: "app2", on: pad, offset: nil, context: context())
+        #expect(tiles(state, pad).isEmpty)
+        #expect(state.isFloatingInScratchpad(2))
+        #expect(state.key(of: 2) == pad)
+        #expect(state.allWindows(on: pad) == [2])
+        #expect(!state.userFloats.contains(2))
+    }
+
+    @Test func aWindowFloatingOnlyBecauseTheScreenIsFullIsTiledInTheScratchpad() {
+        var full = context()
+        full.policy.whenFull = .floatInMiddle
+        full.policy.count = 1
+        var state = TilingState()
+        state.reconcile(snapshot([1, 2]), context: full)
+        #expect(state.workspaces[one]?.overflow == [2])
+        state.sendToScratchpad(2, app: "app2", on: pad, offset: nil, context: full)
+        #expect(state.workspaces[one]?.overflow == [])
+        #expect(tiles(state, pad) == [[2]])
+    }
+
+    @Test func aWindowTakenBackJoinsTheWorkspaceAsItWas() {
+        var state = arranged()
+        state.takeFromScratchpad(2, to: one, context: context(open: true))
+        state.takeFromScratchpad(9, to: one, context: context(open: true))
+        #expect(tiles(state, one) == [[1], [3], [2]])
+        #expect(state.allWindows(on: pad).isEmpty)
+        #expect(state.userFloats == [9])
+        #expect(state.key(of: 9) == nil)
+        #expect(state.apps[9] == "app9")
+    }
+
+    @Test func floatingAWindowInTheScratchpadKeepsItThere() {
+        var state = arranged()
+        state.toggleFloat(2, context: context(open: true))
+        #expect(state.isFloatingInScratchpad(2))
+        #expect(state.userFloats.isEmpty)
+        state.toggleFloat(2, context: context(open: true))
+        #expect(tiles(state, pad) == [[2]])
+        #expect(!state.isFloatingInScratchpad(2))
+    }
+
+    @Test func openingOnAnotherDisplayBringsEveryWindow() {
+        var state = arranged()
+        let other = WorkspaceKey.scratchpad(on: "R", space: 1)
+        state.mergeWorkspace(from: pad, into: other, context: context(twoScreens: true))
+        #expect(state.workspaces[pad] == nil)
+        #expect(state.allWindows(on: other) == [2, 9])
+        #expect(state.isFloatingInScratchpad(9))
+    }
+
+    // MARK: Reconciling
+
+    @Test func hiddenScratchpadWindowsAreForgottenOnlyWhenClosed() {
+        var state = arranged()
+        state.reconcile(snapshot([1, 3], existing: [1, 2, 3, 9]), context: context())
+        #expect(state.allWindows(on: pad) == [2, 9])
+        state.reconcile(snapshot([1, 3], existing: [1, 3]), context: context())
+        #expect(state.allWindows(on: pad).isEmpty)
+    }
+
+    @Test func openScratchpadWindowsStayInItThoughTheyAreSeenOnTheDisplay() {
+        var state = arranged()
+        // Scans file every window of a display under the numbered workspace showing there.
+        state.reconcile(snapshot([1, 2, 3, 9], focused: 9, existing: [1, 2, 3, 9]), context: context(open: true))
+        #expect(tiles(state, one) == [[1], [3]])
+        #expect(state.allWindows(on: pad) == [2, 9])
+    }
+
+    @Test func aFloatingWindowMinimizedFromTheScratchpadComesBackFloating() {
+        var state = arranged()
+        state.reconcile(
+            snapshot([1, 2, 3], minimized: [9], existing: [1, 2, 3, 9]), context: context(open: true))
+        #expect(state.allWindows(on: pad) == [2])
+        state.reconcile(snapshot([1, 2, 3, 9], existing: [1, 2, 3, 9]), context: context(open: true))
+        #expect(state.userFloats == [9])
+        #expect(state.key(of: 9) == nil)
+    }
+
+    @Test func aFloatingWindowStaysFloatingWhenItsDisplayGoesAway() {
+        var state = arranged()
+        var remaining = context()
+        remaining.screens = [ScreenGeometry(key: right, area: area)]
+        state.reconcile(
+            Snapshot(windows: observed([1, 2, 3, 9], on: right), minimized: [], existing: [1, 2, 3, 9]),
+            context: remaining)
+        let moved = WorkspaceKey.scratchpad(on: "R", space: 1)
+        #expect(tiles(state, moved) == [[2]])
+        #expect(state.isFloatingInScratchpad(9))
+        #expect(state.key(of: 9) == moved)
+    }
+
+    // MARK: Showing
+
+    @Test func theOpenScratchpadIsCenteredOverTheWorkspace() {
+        var state = arranged()
+        let placements = state.plan(context: context(open: true)).placements
+        #expect(placements.first { $0.id == 2 }?.frame == CGRect(x: 200, y: 100, width: 1600, height: 800))
+        #expect(placements.first { $0.id == 1 }?.frame.minX == 0)
+        // Floating windows are the user's to place.
+        #expect(!placements.contains { $0.id == 9 })
+        let hidden = state.plan(context: context()).placements
+        #expect(!hidden.contains { $0.id == 2 })
+    }
+
+    @Test func onlyTheScreenUnderTheScratchpadIsCovered() {
+        let open = context(open: true, twoScreens: true)
+        #expect(open.screens.map(\.key) == [pad, one, right])
+        #expect(open.numberedScreens.map(\.key) == [one, right])
+        #expect(open.frontScreens.map(\.key) == [pad, right])
+        #expect(context(twoScreens: true).frontScreens.map(\.key) == [one, right])
+    }
+
+    @Test func theScratchpadDoesNotOpenOnASpaceThatIsNotShowing() {
+        var context = context()
+        context.open(WorkspaceKey.scratchpad(on: "L", space: 2))
+        #expect(context.screens.map(\.key) == [one])
+    }
+
+    @Test func directionsStayInsideTheScratchpad() {
+        var state = arranged()
+        let open = context(open: true, twoScreens: true)
+        state.reconcile(
+            Snapshot(windows: observed([1, 2, 3, 9]) + observed([5], on: right), minimized: []), context: open)
+        #expect(state.focusTarget(from: 2, direction: .right, context: open) == nil)
+        state.moveOrSwap(2, direction: .right, context: open)
+        #expect(tiles(state, pad) == [[2]])
+        // Other screens never lead into it.
+        #expect(state.focusTarget(from: 5, direction: .left, context: open) != 2)
+    }
+
+    @Test func nextWindowReachesFloatingOnes() {
+        let state = arranged()
+        #expect(state.adjacentWindow(to: 2, forward: true) == 9)
+        #expect(state.adjacentWindow(to: 9, forward: true) == 2)
+        #expect(state.adjacentWindow(to: 1, forward: true) == 3)
+    }
+
+    @Test func aFloatingWindowReturnsToItsPlaceOnAnyDisplay() {
+        let window = CGRect(x: 1200, y: 100, width: 400, height: 200)
+        let offset = ScratchpadLayout.offset(of: window, in: area)
+        #expect(ScratchpadLayout.origin(of: window.size, offset: offset, in: area) == window.origin)
+        let other = area.offsetBy(dx: 2000, dy: 0)
+        #expect(ScratchpadLayout.origin(of: window.size, offset: offset, in: other) == CGPoint(x: 3200, y: 100))
+        // Never off a smaller display, and in the middle while its place isn't known.
+        let small = CGRect(x: 0, y: 0, width: 800, height: 600)
+        #expect(ScratchpadLayout.origin(of: window.size, offset: offset, in: small) == CGPoint(x: 400, y: 0))
+        #expect(ScratchpadLayout.origin(of: window.size, offset: nil, in: small) == CGPoint(x: 200, y: 200))
+    }
+
+    // MARK: Focus
+
+    private let start = Date(timeIntervalSinceReferenceDate: 0)
+
+    @Test func whereFocusLandsTellsInsideFromOutside() {
+        func landing(_ key: WorkspaceKey?, _ record: ScratchpadSession.Untracked?) -> ScratchpadSession.Landing {
+            ScratchpadSession.landing(on: key, scratchpad: pad, untracked: record)
+        }
+        #expect(landing(pad, nil) == .inside)
+        #expect(landing(one, nil) == .outside)
+        // A floating window or one of an excluded app.
+        #expect(landing(nil, .init(isTileable: true, sharesApp: true)) == .outside)
+        // A dialog belongs to the scratchpad when its app has a window there.
+        #expect(landing(nil, .init(isTileable: false, sharesApp: true)) == .inside)
+        #expect(landing(nil, .init(isTileable: false, sharesApp: false)) == .outside)
+        // Terrazzo's own windows, or nothing known.
+        #expect(landing(nil, nil) == .unclear)
+    }
+
+    /// What the session answers to each place focus is seen, in turn.
+    private func answers(
+        _ session: inout ScratchpadSession, _ steps: [(ScratchpadSession.Landing, TimeInterval)]
+    ) -> [Bool] {
+        steps.map { session.hasLeft($0.0, at: start + $0.1) }
+    }
+
+    @Test func focusOutsideHidesItOnceItStaysThere() {
+        var session = ScratchpadSession(key: pad, returnWindow: 1, openedAt: start)
+        let first = answers(&session, [(.inside, 0.1), (.outside, 0.2)])
+        #expect(first == [false, false])
+        #expect(session.isLosingFocus)
+        let second = answers(&session, [(.outside, 0.2 + ScratchpadSession.confirmation + 0.01)])
+        #expect(second == [true])
+    }
+
+    @Test func focusPassingThroughAnotherWindowDoesNotHideIt() {
+        var session = ScratchpadSession(key: pad, returnWindow: 1, openedAt: start)
+        let passing = answers(&session, [(.inside, 0.1), (.outside, 0.2), (.inside, 0.5)])
+        #expect(passing == [false, false, false])
+        #expect(!session.isLosingFocus)
+        let again = answers(&session, [(.outside, 0.9)])
+        #expect(again == [false])
+    }
+
+    @Test func theWindowLeftBehindDoesNotHideItWhileFocusIsOnItsWay() {
+        var session = ScratchpadSession(key: pad, returnWindow: 1, openedAt: start)
+        let early = answers(&session, [(.outside, 0.1), (.outside, 0.6)])
+        #expect(early == [false, false])
+        #expect(!session.isLosingFocus)
+        // An app that never takes focus doesn't keep it open for good.
+        let late = ScratchpadSession.arrivalTime
+        let overdue = answers(&session, [(.outside, late), (.outside, late + ScratchpadSession.confirmation + 0.01)])
+        #expect(overdue == [false, true])
+    }
+
+    // MARK: Staying on top
+
+    private func stack(_ ids: [WindowID], apart: Set<WindowID> = []) -> [StackedWindow] {
+        ids.map { StackedWindow(id: $0, frame: apart.contains($0) ? CGRect(x: 5000, y: 0, width: 10, height: 10) : area) }
+    }
+
+    @Test func windowsBehindThatComeForwardCoverIt() {
+        #expect(!ScratchpadOrder.isCovered([2, 9], by: [1, 3], frontToBack: stack([9, 2, 1, 3])))
+        #expect(ScratchpadOrder.isCovered([2, 9], by: [1, 3], frontToBack: stack([9, 1, 2, 3])))
+        // A dialog of a scratchpad app isn't one of the windows behind.
+        #expect(!ScratchpadOrder.isCovered([2, 9], by: [1, 3], frontToBack: stack([77, 9, 2, 1])))
+        // Neither is a window that touches none of them, as on another display.
+        #expect(!ScratchpadOrder.isCovered([2, 9], by: [1, 3], frontToBack: stack([1, 9, 2], apart: [1])))
+    }
+
+    @Test func raisingKeepsTheirOrderAndEndsWithTheFocusedWindow() {
+        let order = stack([1, 9, 3, 2, 4])
+        #expect(ScratchpadOrder.raising([2, 4, 9], focused: nil, frontToBack: order) == [4, 2, 9])
+        #expect(ScratchpadOrder.raising([2, 4, 9], focused: 4, frontToBack: order) == [2, 9, 4])
+        #expect(ScratchpadOrder.raising([2, 4, 9], focused: 1, frontToBack: order) == [4, 2, 9])
+    }
+
+    // MARK: Restarting
+
+    @Test func theScratchpadSurvivesARestart() throws {
+        let data = try JSONEncoder().encode(arranged().savedLayout(map: VirtualWorkspaces()))
+        var fresh = TilingState()
+        fresh.restore(
+            try JSONDecoder().decode(SavedLayout.self, from: data), owners: [1: "app1", 2: "app2", 3: "app3", 9: "app9"])
+        #expect(tiles(fresh, pad) == [[2]])
+        #expect(fresh.workspaces[pad]?.floating == [FloatingWindow(id: 9, offset: CGPoint(x: 100, y: -50))])
+        #expect(fresh.apps[9] == "app9")
+        #expect(fresh.userFloats.isEmpty)
+    }
+
+    @Test func aFloatingWindowThatIsGoneIsNotRestored() throws {
+        var fresh = TilingState()
+        fresh.restore(arranged().savedLayout(map: VirtualWorkspaces()), owners: [2: "app2", 9: "other"])
+        #expect(fresh.allWindows(on: pad) == [2])
+    }
+
+    @Test func layoutFilesFromBeforeTheScratchpadStillLoad() throws {
+        let json = """
+            {"entries":[{"key":{"display":"L","space":1,"virtual":1},"tiles":[[1]],"overflow":[],"activeTile":0}],
+             "apps":{"1":"app1"},"floats":[],"visible":{},"homes":{}}
+            """
+        var fresh = TilingState()
+        fresh.restore(try JSONDecoder().decode(SavedLayout.self, from: Data(json.utf8)), owners: [1: "app1"])
+        #expect(tiles(fresh, one) == [[1]])
+    }
+
+    // MARK: Keys
+
+    @Test(arguments: ShortcutPrefix.allCases)
+    func keysAreFixedWhateverThePrefix(prefix: ShortcutPrefix) {
+        var map = ShortcutMap()
+        map.prefix = prefix
+        #expect(map.combo(for: .scratchpad) == KeyCombo(key: .s, modifiers: [.control, .option]))
+        #expect(map.combo(for: .moveToScratchpad) == KeyCombo(key: .s, modifiers: [.control, .shift]))
+        for action in [ShortcutAction.scratchpad, .moveToScratchpad] {
+            let combo = map.combo(for: action)!
+            #expect(map.conflicts(for: combo, action: action, system: []).isEmpty)
+            #expect(action.workspaceNumber == nil && action.moveWorkspaceNumber == nil)
+        }
+        // Swap Split had S; its new key is as free.
+        let swap = map.combo(for: .swapSplit)!
+        #expect(swap == KeyCombo(key: .x, modifiers: prefix.modifiers))
+        #expect(map.conflicts(for: swap, action: .swapSplit, system: []).isEmpty)
+    }
+
+    // MARK: Overview
+
+    @Test func theOverviewShowsTheScratchpadLast() {
+        func window(_ id: WindowID) -> OverviewWindow {
+            OverviewWindow(id: id, frame: CGRect(x: 0, y: 0, width: 100, height: 100), appName: "", title: "", pid: 1)
+        }
+        let display = OverviewDisplay(
+            id: "L", name: "L", frame: area,
+            workspaces: [
+                OverviewWorkspace(number: WorkspaceKey.scratchpadNumber, isShowing: false, windows: [window(2)]),
+                OverviewWorkspace(number: 1, isShowing: true, windows: [window(1)]),
+                OverviewWorkspace(number: 9, isShowing: false, windows: [window(3)]),
+            ])
+        let layout = OverviewLayout.layout(display, panelSize: area.size)
+        #expect(layout.ribbons.map(\.number) == [1, 9, WorkspaceKey.scratchpadNumber])
+    }
+}
