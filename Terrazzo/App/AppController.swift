@@ -960,8 +960,9 @@ final class AppController {
         if let focused, state.key(of: focused) == key { scratchpadFocus = focused }
         // The window that takes a closed one's place is chosen after this pass.
         guard !closedFocus.isPending(at: Date()) else { return false }
-        let landing = focused.map { landing(on: $0, scratchpad: key) } ?? .unclear
-        guard scratchpad?.hasLeft(landing, at: Date()) == true else {
+        var whereFocusIs = ScratchpadSession.Landing.unclear
+        if let focused { whereFocusIs = landing(on: focused, scratchpad: key) }
+        guard scratchpad?.hasLeft(whereFocusIs, at: Date()) == true else {
             if scratchpad?.isLosingFocus == true {
                 DispatchQueue.main.asyncAfter(deadline: .now() + ScratchpadSession.confirmation) { [weak self] in
                     self?.scheduleRefresh(pid: nil)
