@@ -265,14 +265,14 @@ final class OverlayCenter {
     }
 
     private static let scratchpadCurtain = "scratchpad"
-    /// Enough to tell the scratchpad from the workspace behind it, which stays readable.
-    private static let scratchpadDim = 0.3
+    /// With the blur, enough for the workspace behind the scratchpad not to draw the eye.
+    private static let scratchpadDim = 0.4
 
-    /// Dims the workspace behind the open scratchpad, just below the lowest of its windows.
+    /// Blurs and dims the workspace behind the open scratchpad, just below the lowest of its windows.
     private func showScratchpadCurtain(_ model: OverlayModel, scratchpad: WorkspaceKey, frame: CGRect) {
         let curtain = curtains[Self.scratchpadCurtain] ?? CurtainPanel()
         curtains[Self.scratchpadCurtain] = curtain
-        curtain.configure(mode: .dim(amount: Self.scratchpadDim, blur: false), frame: frame)
+        curtain.configure(mode: .dim(amount: Self.scratchpadDim, blur: true), frame: frame)
         let windows = model.state.windowsInSight(on: scratchpad)
         guard let lowest = Self.windowsFrontToBack().last(where: { windows.contains($0.id) }) else { return }
         curtain.order(.below, relativeTo: Int(lowest.id))

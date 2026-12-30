@@ -110,7 +110,7 @@ There are nine numbered workspaces, separate from macOS Spaces. Each monitor sho
 
 ### Scratchpad
 
-The scratchpad keeps a few windows, like a terminal or your notes, one key away from any workspace. ⌃⇧S sends the active window to it and leaves you where you are. ⌃⌥S shows it over the workspace on the screen you're using, with the rest dimmed and its name below it, and hides it again, giving focus back to the window you were in.
+The scratchpad keeps a few windows, like a terminal or your notes, one key away from any workspace. ⌃⇧S sends the active window to it and leaves you where you are. ⌃⌥S shows it over the workspace on the screen you're using, with the rest blurred and its name below it, and hides it again, giving focus back to the window you were in.
 
 - Tiled windows are tiled in it, with its own layout and window count: the layout, resize and focus keys work inside it. Floating windows, excluded apps and windows that can't be resized float in it, at their own size and where you leave them.
 - Clicking or focusing a window outside it hides it, because macOS doesn't let an app keep other apps' windows on top. Dialogs of its own apps don't hide it.
