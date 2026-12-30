@@ -271,6 +271,13 @@ struct ScratchpadTests {
         #expect(state.adjacentWindow(to: 1, forward: true) == 3)
     }
 
+    @Test func itsLabelSitsInTheMiddleOfTheRoomBelowIt() {
+        let screen = CGRect(x: 100, y: 50, width: 1000, height: 1000)
+        let frame = ScratchpadLayout.labelFrame(CGSize(width: 121, height: 30), in: screen)
+        #expect(frame == CGRect(x: 540, y: 985, width: 121, height: 30))
+        #expect(!frame.intersects(ScratchpadLayout.area(in: screen)))
+    }
+
     @Test func aFloatingWindowReturnsToItsPlaceOnAnyDisplay() {
         let window = CGRect(x: 1200, y: 100, width: 400, height: 200)
         let offset = ScratchpadLayout.offset(of: window, in: area)

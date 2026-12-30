@@ -52,6 +52,7 @@ final class OverlayCenter {
     /// The ring drawn in each border panel, kept and restyled rather than redrawn on every pass.
     private var rings: [WindowID: CALayer] = [:]
     private var curtains: [String: CurtainPanel] = [:]
+    private var scratchpadLabel: NSPanel?
     private var grips: [WindowID: GripPanel] = [:]
     private var dividers: [DividerID: DividerPanel] = [:]
     private var edgeMarkers: [String: EdgeMarkerPanel] = [:]
@@ -83,6 +84,7 @@ final class OverlayCenter {
         rings = [:]
         curtains.values.forEach { $0.orderOut(nil) }
         curtains = [:]
+        scratchpadLabel?.orderOut(nil)
         grips.values.forEach { $0.orderOut(nil) }
         grips = [:]
         dividers.values.forEach { $0.remove() }
@@ -94,6 +96,7 @@ final class OverlayCenter {
 
     func update(_ model: OverlayModel, controller: AppController) {
         updateCurtains(model)
+        updateScratchpadLabel(model)
         updateBorders(model)
         updateGrips(model, controller: controller)
         updateDividers(model, controller: controller)
@@ -275,6 +278,26 @@ final class OverlayCenter {
         curtain.order(.below, relativeTo: Int(lowest.id))
     }
 
+    /// Names the scratchpad below it while it is open.
+    private func updateScratchpadLabel(_ model: OverlayModel) {
+        guard let key = model.context.screens.first(where: \.key.isScratchpad)?.key,
+            let screen = model.context.numberedScreens.first(where: { $0.key.display == key.display })
+        else {
+            scratchpadLabel?.orderOut(nil)
+            return
+        }
+        let panel = scratchpadLabel ?? Self.makePanel(.zero, level: .floating)
+        if scratchpadLabel == nil {
+            let label = Self.addMessage(String(localized: "Scratchpad"), to: panel)
+            let text = label.intrinsicContentSize
+            panel.setContentSize(CGSize(width: ceil(text.width) + 32, height: ceil(text.height) + 14))
+            scratchpadLabel = panel
+        }
+        panel.setFrame(
+            Displays.toAppKit(ScratchpadLayout.labelFrame(panel.frame.size, in: screen.area)), display: true)
+        panel.orderFrontRegardless()
+    }
+
     // MARK: Grips
 
     private func updateGrips(_ model: OverlayModel, controller: AppController) {
@@ -399,24 +422,8 @@ final class OverlayCenter {
             width: size.width, height: size.height)
         let panel = noticePanel ?? Self.makePanel(frame, level: .statusBar)
         if noticePanel == nil {
-            let background = NSVisualEffectView()
-            background.material = .hudWindow
-            background.state = .active
-            background.wantsLayer = true
-            background.layer?.cornerRadius = 10
-            background.layer?.masksToBounds = true
-            let label = NSTextField(labelWithString: text)
-            label.alignment = .center
-            label.font = .systemFont(ofSize: 13, weight: .medium)
-            label.translatesAutoresizingMaskIntoConstraints = false
-            background.addSubview(label)
-            NSLayoutConstraint.activate([
-                label.centerXAnchor.constraint(equalTo: background.centerXAnchor),
-                label.centerYAnchor.constraint(equalTo: background.centerYAnchor),
-            ])
-            panel.contentView = background
+            noticeLabel = Self.addMessage(text, to: panel)
             noticePanel = panel
-            noticeLabel = label
         }
         noticeLabel?.stringValue = text
         noticeLabel?.font = .systemFont(ofSize: large ? 28 : 13, weight: large ? .semibold : .medium)
@@ -426,6 +433,27 @@ final class OverlayCenter {
         noticeTimer = Timer.scheduledTimer(withTimeInterval: 2.5, repeats: false) { [weak panel] _ in
             MainActor.assumeIsolated { panel?.orderOut(nil) }
         }
+    }
+
+    /// Fills a panel with a line of text on a rounded backdrop.
+    private static func addMessage(_ text: String, to panel: NSPanel) -> NSTextField {
+        let background = NSVisualEffectView()
+        background.material = .hudWindow
+        background.state = .active
+        background.wantsLayer = true
+        background.layer?.cornerRadius = 10
+        background.layer?.masksToBounds = true
+        let label = NSTextField(labelWithString: text)
+        label.alignment = .center
+        label.font = .systemFont(ofSize: 13, weight: .medium)
+        label.translatesAutoresizingMaskIntoConstraints = false
+        background.addSubview(label)
+        NSLayoutConstraint.activate([
+            label.centerXAnchor.constraint(equalTo: background.centerXAnchor),
+            label.centerYAnchor.constraint(equalTo: background.centerYAnchor),
+        ])
+        panel.contentView = background
+        return label
     }
 }
 

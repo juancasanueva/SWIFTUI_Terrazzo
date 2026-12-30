@@ -31,6 +31,14 @@ enum ScratchpadLayout {
             width: size.width, height: size.height)
     }
 
+    /// Where the label naming it goes: in the middle of the room left below it.
+    static func labelFrame(_ size: CGSize, in screen: CGRect) -> CGRect {
+        let middle = (area(in: screen).maxY + screen.maxY) / 2
+        return CGRect(
+            x: (screen.midX - size.width / 2).rounded(), y: (middle - size.height / 2).rounded(),
+            width: size.width, height: size.height)
+    }
+
     static func offset(of window: CGRect, in screen: CGRect) -> CGPoint {
         CGPoint(x: window.midX - screen.midX, y: window.midY - screen.midY)
     }
